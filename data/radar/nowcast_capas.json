@@ -1,11 +1,11 @@
 {
   "version": "nowcast-capas-1.1",
   "en_paralelo": false,
-  "generado_utc": "2026-11-29T17:11:04.458610Z",
+  "generado_utc": "2026-11-29T17:18:16.989212Z",
   "en_uso": "llegadas a la zona de cada localidad (tormenta a <= 10 km, grado probable) y movimiento de las trayectorias por tormenta",
-  "radar_timestamp": "2026-11-29T16:50:00+00:00",
-  "edad_radar_min": 21.1,
-  "confianza_radar_por_edad": 0.774,
+  "radar_timestamp": "2026-11-29T17:00:00+00:00",
+  "edad_radar_min": 18.3,
+  "confianza_radar_por_edad": 0.825,
   "configuracion": {
     "movimiento_3_imagenes": true,
     "tendencia_radar": false,
@@ -41,12 +41,12 @@
   },
   "fuentes": {
     "radar": {
-      "hora": "2026-11-29T16:50:00+00:00",
-      "edad_min": 21.1,
+      "hora": "2026-11-29T17:00:00+00:00",
+      "edad_min": 18.3,
       "fuente": "SINARAME RMA10"
     },
     "rayos": {
-      "hora": "2026-11-29T17:10:40Z",
+      "hora": "2026-11-29T17:17:40Z",
       "fuente": "GOES-19 GLM"
     },
     "satelite": {
@@ -54,7 +54,7 @@
       "fuente": "GOES-19 canal 13"
     },
     "estaciones": {
-      "hora": "2026-11-29T17:10:41.731175+00:00",
+      "hora": "2026-11-29T17:17:57.874451+00:00",
       "fuente": "BCP / SMN / CWOP"
     },
     "ambiente": {
@@ -75,10 +75,44 @@
   },
   "tormentas": [
     {
+      "track_id": 1020,
+      "latitud": -39.06157,
+      "longitud": -62.56748,
+      "dbz_max": 61.154,
+      "estado": "sin_cambio_claro",
+      "senales": []
+    },
+    {
+      "track_id": 1021,
+      "latitud": -38.94162,
+      "longitud": -62.68951,
+      "dbz_max": 60.524,
+      "estado": "sin_cambio_claro",
+      "senales": []
+    },
+    {
       "track_id": 1018,
-      "latitud": -38.96195,
-      "longitud": -64.64311,
-      "dbz_max": 51.713,
+      "latitud": -38.97719,
+      "longitud": -64.62845,
+      "dbz_max": 55.49,
+      "estado": "creciendo",
+      "senales": [
+        "tope que se enfría 10.9 °C en 10 min"
+      ]
+    },
+    {
+      "track_id": 1019,
+      "latitud": -38.93509,
+      "longitud": -64.72013,
+      "dbz_max": 49.196,
+      "estado": "sin_cambio_claro",
+      "senales": []
+    },
+    {
+      "track_id": 1022,
+      "latitud": -38.84923,
+      "longitud": -61.00787,
+      "dbz_max": 52.972,
       "estado": "sin_cambio_claro",
       "senales": []
     }
@@ -86,14 +120,14 @@
   "control_calidad_satelite": {
     "usado": true,
     "diferencia_satelite_radar_min": 1.6,
-    "pixeles_eco": 190,
-    "pixeles_sin_nube": 4,
-    "fraccion_sin_nube": 0.021
+    "pixeles_eco": 307,
+    "pixeles_sin_nube": 2,
+    "fraccion_sin_nube": 0.007
   },
   "movimiento": {
-    "velocidad_kmh": 20.3,
-    "direccion_hacia_grados": 159.9,
-    "coherencia": 0.933,
+    "velocidad_kmh": 20.8,
+    "direccion_hacia_grados": 153.7,
+    "coherencia": 0.997,
     "intervalo_min": 10.0,
     "fuente": "radar"
   },
@@ -112,11 +146,11 @@
     "usado": true,
     "pixeles_cambiados": {
       "quitado_sin_nube": 0,
-      "agregado_con_rayos": 1927
+      "agregado_con_rayos": 2157
     },
-    "satelite_edad_min": 2.6,
-    "rayos_edad_min": 0.4,
-    "rayos": 31
+    "satelite_edad_min": 9.8,
+    "rayos_edad_min": 0.6,
+    "rayos": 56
   },
   "llegada_proxima_hora": {
     "usado": true,
@@ -138,35 +172,35 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 43.5,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 40.1,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 25.0,
           "tope_min_c_15km": 11.9,
           "enfriamiento_c_10min": 0.2,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 3,
           "lluvia_1h_mm": 0.0,
-          "rafaga_max_kmh": 37.0,
+          "rafaga_max_kmh": 41.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
             "GRUMBEIN",
             "BAHIA BLANCA NOROESTE (CWOP)"
           ],
-          "edad_min": 0.4,
+          "edad_min": 0.3,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -175,12 +209,12 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 37.0,
+          "viento_medido_kmh": 41.0,
           "lluvia_medida_1h_mm": 0.0
         }
       },
@@ -234,7 +268,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "ingeniero_white": {
       "nombre": "Ingeniero White",
@@ -243,35 +277,35 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 38.3,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 32.9,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 18.9,
           "tope_min_c_15km": 11.9,
           "enfriamiento_c_10min": 3.2,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 3,
           "lluvia_1h_mm": 0.0,
-          "rafaga_max_kmh": 37.0,
+          "rafaga_max_kmh": 41.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
             "GRUMBEIN",
             "BAHIA BLANCA NOROESTE (CWOP)"
           ],
-          "edad_min": 0.4,
+          "edad_min": 0.3,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -280,12 +314,12 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 37.0,
+          "viento_medido_kmh": 41.0,
           "lluvia_medida_1h_mm": 0.0
         }
       },
@@ -339,7 +373,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "general_cerri": {
       "nombre": "General Daniel Cerri",
@@ -348,34 +382,34 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 38.0,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 40.5,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 25.9,
           "tope_min_c_15km": 11.9,
           "enfriamiento_c_10min": -0.7,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 2,
           "lluvia_1h_mm": 0.0,
-          "rafaga_max_kmh": 37.0,
+          "rafaga_max_kmh": 41.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
             "BAHIA BLANCA NOROESTE (CWOP)"
           ],
-          "edad_min": 0.4,
+          "edad_min": 0.3,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -384,12 +418,12 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 37.0,
+          "viento_medido_kmh": 41.0,
           "lluvia_medida_1h_mm": 0.0
         }
       },
@@ -443,7 +477,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "punta_alta": {
       "nombre": "Punta Alta",
@@ -452,15 +486,15 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 47.1,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 30.9,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 13.9,
           "tope_min_c_15km": 8.0,
           "enfriamiento_c_10min": 2.5,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
@@ -472,14 +506,14 @@
             "GRUMBEIN",
             "PUNTA ALTA"
           ],
-          "edad_min": 0.4,
+          "edad_min": 0.3,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -488,7 +522,7 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
@@ -547,7 +581,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "tornquist": {
       "nombre": "Tornquist",
@@ -556,22 +590,22 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 106.9,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 108.9,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 33.4,
           "tope_min_c_15km": 30.5,
           "enfriamiento_c_10min": 0.2,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -580,7 +614,7 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
@@ -639,31 +673,31 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "medanos": {
       "nombre": "Médanos",
       "relleno_tiempo_real": {
         "rayos": {
           "a_15km_10min": 0,
-          "a_30km_10min": 1,
-          "tasa_30km_por_min": 0.1,
-          "distancia_rayo_km": 23.3,
-          "edad_min": 0.4,
+          "a_30km_10min": 0,
+          "tasa_30km_por_min": 0.0,
+          "distancia_rayo_km": 37.9,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 17.4,
           "tope_min_c_15km": 1.1,
           "enfriamiento_c_10min": -1.5,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -672,7 +706,7 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
@@ -708,11 +742,11 @@
         "lluvia": {
           "probable": {
             "localidad": null,
-            "hasta_10km": 0
+            "hasta_10km": null
           },
           "posible": {
             "localidad": null,
-            "hasta_10km": 0
+            "hasta_10km": null
           }
         },
         "tormenta": {
@@ -722,7 +756,7 @@
           },
           "posible": {
             "localidad": null,
-            "hasta_10km": 0
+            "hasta_10km": null
           }
         }
       },
@@ -731,7 +765,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     },
     "sierra_de_la_ventana": {
       "nombre": "Sierra de la Ventana",
@@ -740,22 +774,22 @@
           "a_15km_10min": 0,
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
-          "distancia_rayo_km": 112.8,
-          "edad_min": 0.4,
+          "distancia_rayo_km": 112.9,
+          "edad_min": 0.6,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 32.1,
           "tope_min_c_15km": 30.3,
           "enfriamiento_c_10min": 0.4,
-          "edad_min": 2.6,
+          "edad_min": 9.8,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         }
       },
       "radar_movido_a_ahora": {
         "dbz": 0.0,
         "categoria": "sin_eco",
-        "movido_min": 21.1,
+        "movido_min": 18.3,
         "fuente": "radar SINARAME movido a la hora actual",
         "dbz_p75": 0.0,
         "mm_h_medio": 0.0
@@ -764,7 +798,7 @@
         "categoria": "sin_eco",
         "manda": "radar_movido",
         "categoria_radar_movido": "sin_eco",
-        "peso_radar": 0.77,
+        "peso_radar": 0.82,
         "evidencias": [],
         "fenomenos": {
           "precipitacion": "sin_eco",
@@ -823,7 +857,7 @@
         "firmas_estaciones": [],
         "conveccion_elevada": false
       },
-      "confianza": 0.743
+      "confianza": 0.824
     }
   },
   "validacion_automatica": {
