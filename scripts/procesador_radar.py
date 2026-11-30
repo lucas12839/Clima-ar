@@ -71,12 +71,14 @@ C13_RADAR = Path(tempfile.gettempdir()) / "climaar_c13_radar.npz"
 #   - satélite de la misma hora (±12 min, paralaje corregido) con datos ahí;
 #   - ninguna nube más fría que -5 °C a 9 km (cielo despejado o nube baja);
 #   - sin rayos a 15 km entre 20 min antes y 10 min después de la imagen;
-#   - eco de 20 dBZ o más (la llovizna de nube baja tibia no se toca).
+#   - eco de 20 dBZ o más (la llovizna de nube baja tibia no se toca);
+#   - ninguna parte de esa mancha de eco con nube de -20 °C o más fría.
 # Una tormenta real siempre tiene nube fría encima: no se tapa.
 # Sin satélite no se descarta nada: la textura salpicada, la cercanía al
 # radar y la noche solo bajan la confianza del núcleo (ECO_DUDOSO).
 ECO_TOPE_TIBIO_C = -5.0
 ECO_DBZ_MIN_DESCARTE = 20.0
+ECO_TOPE_PROTEGE_C = -20.0       # nube de tormenta en alguna parte de la mancha: se deja entera
 ECO_RAYOS_KM = 15.0
 ECO_RAYOS_ANTES_MIN = 20.0
 ECO_RAYOS_DESPUES_MIN = 10.0
@@ -533,6 +535,15 @@ def control_ecos_sin_nube(matriz, matriz_dbz, ruta_actual=None, *, frio=None, ra
     descartar = eco & tibio & fuerte
     if rayos is not None:
         descartar &= ~rayos
+    # Una mancha de eco que en alguna parte tiene nube de tormenta encima
+    # (-20 °C o más frío) se deja entera: el borde de una tormenta real puede
+    # quedar fuera de los 9 km de la nube fría (banco de pruebas, 30/11 2:50).
+    manchas, n_manchas = ndimage.label(ndimage.binary_closing(eco & fuerte, iterations=2))
+    if n_manchas:
+        fria = np.isfinite(frio) & (frio <= ECO_TOPE_PROTEGE_C)
+        protegidas = np.bincount(manchas[fria & (manchas > 0)].ravel(), minlength=n_manchas + 1) > 0
+        protegidas[0] = False
+        descartar &= ~protegidas[manchas]
     # El borde débil del mismo eco falso (lo que queda por debajo de 20 dBZ
     # en una mancha a la que se le sacó la parte fuerte) también se va; una
     # mancha débil sola (llovizna) no.
