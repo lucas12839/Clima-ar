@@ -58,8 +58,10 @@ INUNDACION_MINUTOS = 60.0
 # Lluvia estimada por radar (Marshall-Palmer) sobre la ciudad. Separó el
 # 7/3/2025 (33 mm en 3 h, 57 mm en 6 h) del 16/12/2023 (24 / 39) y del
 # 2/2/2025 (20 / 20). Calibrar con pluviómetros cuando estén conectados.
-LLUVIA_3H_MM = 30.0
-LLUVIA_6H_MM = 50.0
+# 30/11/2026: mismos cortes que el índice de lluvia (escala del SMN, radar crudo
+# validado con pluviómetros): severa con 100 mm en 3 h o 125 en 6 h.
+LLUVIA_3H_MM = fen.LLUVIA_SEVERA_3H_MM
+LLUVIA_6H_MM = fen.LLUVIA_SEVERA_6H_MM
 CAPE_CONVECTIVO = 300.0
 CAPE_ALTO = 1500.0
 RAYOS_MUCHOS = 10
@@ -69,19 +71,20 @@ LLEGADA_MAX_MIN = 60.0
 # Mediciones de estaciones en Bahía Blanca (no son estimaciones: suben el nivel).
 RAFAGA_FUERTE_KMH = 70.0
 VIENTO_FUERTE_KMH = 50.0
-LLUVIA_MEDIDA_1H_MM = 30.0
-LLUVIA_MEDIDA_3H_MM = 50.0
+LLUVIA_MEDIDA_1H_MM = fen.LLUVIA_SEVERA_1H_MM
+LLUVIA_MEDIDA_3H_MM = fen.LLUVIA_SEVERA_3H_MM
 
 
 def nivel_por_lluvia_medida(mm_1h: float | None) -> int:
     """Intensidad de lluvia medida en 1 h (mm/h) -> nivel de la escala."""
     if mm_1h is None or mm_1h <= 0:
         return 0
+    # Escala del SMN (30/11/2026): débil < 2 mm/h, moderada 2-15, fuerte >= 15.
     if mm_1h < 0.5:
         return 1
-    if mm_1h < 2.5:
+    if mm_1h < fen.LLUVIA_MODERADA_MM_H:
         return 2
-    if mm_1h < 10:
+    if mm_1h < fen.LLUVIA_FUERTE_MM_H:
         return 3
     return 4
 

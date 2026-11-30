@@ -39,15 +39,24 @@ import ambiente_severo
 # --------------------------------------------------------------------------
 LLUVIA_ECO_DBZ = 15.0            # menos que esto no es lluvia que llegue al suelo
 LLUVIA_LLOVIZNA_MM_H = 1.0
-LLUVIA_MODERADA_MM_H = 3.0
-LLUVIA_FUERTE_MM_H = 12.0
-LLUVIA_SEVERA_MM_H = 50.0
+# 30/11/2026 (bloque 4, decisión de Lucas): escala del SMN. Intensidad: débil hasta
+# 2 mm/h, moderada 2-15, fuerte 15-30, muy fuerte 30-60, torrencial > 60. Acumulados
+# para Buenos Aires y La Pampa (alertas del SMN): 40 mm / 12 h, 70 mm / 12 h, 175 mm /
+# 24 h. Antes "severa" era 30 mm en 1 h o 3 h y 50 en 6 h: cortes bajados a propósito
+# porque el radar filtrado del SMN subestimaba (7/3/2025). El radar crudo de SINARAME
+# calcula ~85 % de lo medido (validado con pluviómetros de Chaco y Formosa, 24 y 27/11).
+LLUVIA_MODERADA_MM_H = 2.0
+LLUVIA_FUERTE_MM_H = 15.0
+LLUVIA_SEVERA_MM_H = 60.0        # torrencial (solo como detalle: un instante no es severa)
 LLUVIA_DBZ_TOPE = 53.0           # por encima suele ser granizo: no suma lluvia
-LLUVIA_SEVERA_1H_MM = 30.0
-LLUVIA_SEVERA_3H_MM = 50.0
-LLUVIA_RADAR_3H_MM = 30.0        # el radar subestima: cortes del 7/3/2025
-LLUVIA_RADAR_6H_MM = 50.0
-LLUVIA_FUERTE_SOSTENIDA_MIN = 60.0
+# Fuerte (3) por acumulado: 30 mm en 1 h (muy fuerte), 50 en 3 h o 70 en 6 h.
+LLUVIA_FUERTE_1H_MM = 30.0
+LLUVIA_FUERTE_3H_MM = 50.0
+LLUVIA_FUERTE_6H_MM = 70.0
+# Severa (4): 60 mm en 1 h (torrencial sostenida), 100 en 3 h o 125 en 6 h.
+LLUVIA_SEVERA_1H_MM = 60.0
+LLUVIA_SEVERA_3H_MM = 100.0
+LLUVIA_SEVERA_6H_MM = 125.0
 LLUVIA_SIGUE_1H_MM = 5.0         # sigue lloviendo en serio
 
 # Etapa F (23/11/2026): cortes del viento llevados a los del SMN. Su aviso amarillo por
@@ -157,6 +166,17 @@ def grado_lluvia_mm_h(mm_h: float) -> int:
     return 3
 
 
+def grado_lluvia_acumulada(l1: float, l3: float, l6: float = 0.0) -> tuple[int, str]:
+    """(grado por acumulado, texto). 4 con 60 mm en 1 h, 100 en 3 h o 125 en 6 h;
+    3 con 30 / 50 / 70. 0 si no llega."""
+    texto = f"{l1:.0f} mm en 1 h, {l3:.0f} mm en 3 h" + (f", {l6:.0f} mm en 6 h" if l6 else "")
+    if l1 >= LLUVIA_SEVERA_1H_MM or l3 >= LLUVIA_SEVERA_3H_MM or l6 >= LLUVIA_SEVERA_6H_MM:
+        return 4, texto + " (riesgo de anegamientos)"
+    if l1 >= LLUVIA_FUERTE_1H_MM or l3 >= LLUVIA_FUERTE_3H_MM or l6 >= LLUVIA_FUERTE_6H_MM:
+        return 3, texto
+    return 0, texto
+
+
 def lluvia_por_radar(dbz: float | None, *, minutos_intensa: float | None = None,
                      l3: float | None = None, l6: float | None = None,
                      mm_h_area: float | None = None, l1: float | None = None) -> dict[str, Any]:
@@ -172,26 +192,22 @@ def lluvia_por_radar(dbz: float | None, *, minutos_intensa: float | None = None,
         else:
             razones.append(f"{dbz:.0f} dBZ en el radar (~{mm_h:.0f} mm/h)" if mm_h >= 1
                            else f"{dbz:.0f} dBZ en el radar (llovizna)")
-    intensa = numero(minutos_intensa) or 0.0
     l1 = numero(l1) or 0.0
     l3 = numero(l3) or 0.0
     l6 = numero(l6) or 0.0
-    if l1 >= LLUVIA_SEVERA_1H_MM:
-        grado = 4
-        razones.append(f"~{l1:.0f} mm en la última hora estimados por radar (riesgo de anegamientos)")
-    if grado >= 3 and intensa >= LLUVIA_FUERTE_SOSTENIDA_MIN:
-        grado = 4
-        razones.append(f"lluvia fuerte sostenida {intensa:.0f} min (riesgo de anegamientos)")
     extra = {"mm_h": round(mm_h, 1)}
-    if l3 >= LLUVIA_RADAR_3H_MM or l6 >= LLUVIA_RADAR_6H_MM:
-        texto = (f"acumulado estimado por radar {l3:.0f} mm en 3 h, {l6:.0f} mm en 6 h "
-                 "(riesgo de anegamientos)")
-        # Solo es "lluvia severa" mientras sigue lloviendo: si ya paró, se
-        # informa el acumulado aparte (13/11/2026: Punta Alta seguía como
-        # "severa" 3 h después de que dejó de llover).
-        if grado >= 2 or l1 >= LLUVIA_SIGUE_1H_MM:
-            grado = 4
-            razones.append(texto)
+    # minutos_intensa ya no sube el grado (30/11/2026): lo cubren los acumulados.
+    sigue = grado >= 2 or l1 >= LLUVIA_SIGUE_1H_MM
+    nivel_acum, texto = grado_lluvia_acumulada(l1, l3, l6)
+    if nivel_acum:
+        texto = "estimado por radar: " + texto
+        # El acumulado de 1 h es de la última hora: cuenta siempre. El de 3 y 6 h solo
+        # mientras sigue lloviendo (13/11/2026: Punta Alta seguía como "severa" 3 h
+        # después de que dejó de llover); si ya paró, se informa aparte.
+        if sigue:
+            if nivel_acum > grado:
+                grado = nivel_acum
+                razones.append(texto)
         else:
             extra["acumulado_alto"] = True
             extra["acumulado_razon"] = texto
@@ -211,9 +227,10 @@ def lluvia_por_estaciones(sup: dict[str, Any]) -> dict[str, Any] | None:
     l3 = l3 or 0.0
     grado = grado_lluvia_mm_h(l1)
     razones = [f"{l1:.1f} mm en la última hora medidos en Bahía Blanca"] if l1 > 0 else []
-    if l1 >= LLUVIA_SEVERA_1H_MM or l3 >= LLUVIA_SEVERA_3H_MM:
-        grado = 4
-        razones.append(f"medido: {l1:.0f} mm en 1 h, {l3:.0f} mm en 3 h (riesgo de anegamientos)")
+    nivel_acum, texto = grado_lluvia_acumulada(l1, l3)
+    if nivel_acum > grado:
+        grado = nivel_acum
+        razones.append("medido: " + texto)
     extra = {"mm_1h": round(l1, 1), "mm_3h": round(l3, 1)}
     if grado == 1 and l1 < LLUVIA_LLOVIZNA_MM_H:
         extra["detalle"] = "llovizna"

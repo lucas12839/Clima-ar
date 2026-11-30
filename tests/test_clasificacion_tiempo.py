@@ -37,7 +37,7 @@ class EscalaTest(unittest.TestCase):
         self.assertEqual(r["minutos_hasta_llegada"], 20)
 
     def test_viento_e_inundacion_son_indicios_en_evaluacion(self):
-        r = base(dbz_ciudad=36, dbz_30km=50, lluvia_3h_mm=40, arco={"minutos": 0, "velocidad_kmh": 75})
+        r = base(dbz_ciudad=36, dbz_30km=50, lluvia_3h_mm=105, arco={"minutos": 0, "velocidad_kmh": 75})
         r = ct.mantener_amenazas(r, None, "2026-11-19T10:00:00+00:00", None)
         self.assertLess(r["nivel"], 8)
         self.assertEqual(r["indicios_en_evaluacion"], ["inundacion", "viento"])
