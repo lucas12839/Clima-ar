@@ -183,8 +183,11 @@ function pintarTormenta() {
   // El título va con el nivel (incluye lo de los últimos minutos); si ahora
   // es distinto, se aclara abajo para que no parezca una contradicción.
   const titulo = loc.resumen || loc.resumen_ahora || (n ? loc.etiqueta : "Sin lluvia ni tormentas");
+  // Bloque 5 (30/11/2026): tormenta que se forma cerca, antes de verse en el radar.
+  const form = loc.formacion && loc.formacion.texto
+    ? `<span class="foco-ahora">${esc(loc.formacion.texto)} cerca${num(loc.formacion.distancia_km) !== null ? ` (a ~${fmt(loc.formacion.distancia_km)} km)` : ""}</span>` : "";
   $("resumenLocal").innerHTML = esc(titulo) +
-    (loc.resumen_ahora && loc.resumen && loc.resumen_ahora !== loc.resumen ? `<span class="foco-ahora">En este momento: ${esc(loc.resumen_ahora.charAt(0).toLowerCase() + loc.resumen_ahora.slice(1))}</span>` : "");
+    (loc.resumen_ahora && loc.resumen && loc.resumen_ahora !== loc.resumen ? `<span class="foco-ahora">En este momento: ${esc(loc.resumen_ahora.charAt(0).toLowerCase() + loc.resumen_ahora.slice(1))}</span>` : "") + form;
 
   const min = num(loc.minutos_hasta_llegada);
   const caja = $("llegada");
@@ -302,7 +305,9 @@ function pintarLocalidades() {
   const lista = (estado.resumen && estado.resumen.localidades) || [];
   $("localidadesGrid").innerHTML = lista.map(l => {
     const n = num(l.nivel) || 0, min = num(l.minutos_hasta_llegada);
-    const sub = min !== null ? `llega en ~${fmt(min)} min` : l.sobre_la_localidad ? "tormenta encima" : (l.resumen || l.resumen_ahora || (n ? l.etiqueta : "sin tormentas"));
+    const sub = min !== null ? `llega en ~${fmt(min)} min` : l.sobre_la_localidad ? "tormenta encima"
+      : (l.formacion && l.formacion.texto && !n) ? l.formacion.texto.toLowerCase()
+      : (l.resumen || l.resumen_ahora || (n ? l.etiqueta : "sin tormentas"));
     return `<button class="loc${l.id === estado.localidad ? " elegida" : ""}" data-id="${esc(l.id)}" data-n="${n}">
       <span class="loc-nivel">${n || "–"}</span><span class="loc-nombre">${esc(l.nombre)}</span>
       <span class="loc-sub${min !== null ? " llega" : ""}">${esc(sub)}</span></button>`;

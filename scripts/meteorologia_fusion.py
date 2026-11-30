@@ -502,6 +502,44 @@ def normalizar_punto(point, grid_point):
 # AMBIENTE FUTURO
 # ============================================================
 
+GFS_API = "https://api.open-meteo.com/v1/gfs"
+
+
+def agregar_indice_elevacion_gfs(ambiente, timeout=REQUEST_TIMEOUT):
+    """Bloque 5 (30/11/2026): índice de elevación del GFS en los mismos puntos.
+    El ECMWF de Open-Meteo no lo trae (ni la inhibición). Con eco débil, tope bajo
+    -20 °C y CAPE >= 500, que además el índice sea -2 o menos subió el acierto
+    del aviso de formación de 61 % a 94 % (verificación estricta 20-30/11).
+    Si falla, el aviso sigue sin él (solo no puede llegar a "inminente")."""
+    puntos = [p for p in ambiente if p.get("latitud") is not None and p.get("longitud") is not None]
+    if not puntos:
+        return {"estado": "sin_puntos"}
+    try:
+        r = requests.get(GFS_API, params={
+            "latitude": ",".join(str(p["latitud"]) for p in puntos),
+            "longitude": ",".join(str(p["longitud"]) for p in puntos),
+            "hourly": "lifted_index", "forecast_hours": 12, "past_hours": 3, "timezone": "UTC",
+        }, headers=HEADERS, timeout=timeout)
+        r.raise_for_status()
+        data = r.json()
+        data = [data] if isinstance(data, dict) else data
+        if not isinstance(data, list) or len(data) != len(puntos):
+            raise RuntimeError("GFS devolvió una cantidad inesperada de puntos")
+    except Exception as exc:
+        print(f"AVISO GFS (índice de elevación): {exc}")
+        return {"estado": "error", "detalle": str(exc)[:200]}
+    n = 0
+    for punto, d in zip(puntos, data):
+        h = (d or {}).get("hourly") or {}
+        valores = dict(zip(h.get("time") or [], h.get("lifted_index") or []))
+        for registro in punto.get("datos") or []:
+            v = valores.get(registro.get("tiempo_utc"))
+            if v is not None:
+                registro["lifted_index_gfs"] = v
+                n += 1
+    return {"estado": "ok", "registros": n}
+
+
 def construir_ambiente(ecmwf_points):
     ambiente = []
 
@@ -1054,6 +1092,7 @@ def main():
             )
 
             ambiente = construir_ambiente(ecmwf_raw)
+            print("GFS índice de elevación:", agregar_indice_elevacion_gfs(ambiente))
 
         except Exception as exc:
             # Open-Meteo a veces no responde (timeouts). Antes eso cortaba todo

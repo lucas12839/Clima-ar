@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Aviso de tormenta que se forma en el lugar, antes del radar (punto 5).
 
-EN PARALELO (regla 5): se calcula y se guarda en cada ciclo, pero NO cambia
-lo que muestra ClimaAR hasta que las simulaciones con casos reales muestren
-cuánto acierta.
+30/11/2026 (bloque 5): la página muestra "probable" ("Posible tormenta
+formándose", 61 %) e "inminente" ("Se está formando una tormenta", 94 %),
+medidos con verificación estricta (herramientas/verificar_formacion.py). El
+aviso temprano solo por satélite sigue EN PARALELO (no se muestra).
 
 Toma las nubes en crecimiento que encontró el satélite (goes19/formacion.py,
 en goes19_state.json -> formacion_satelite) y:
@@ -16,8 +17,8 @@ en goes19_state.json -> formacion_satelite) y:
    - 0: tope todavía sobre -10 °C (casi nunca llega a tormenta), o tope muy
      frío sin nada de precipitación en el radar (nube alta).
    - 1 vigilancia: nube que crece, sin confirmación.
-   - 2 probable: con eco débil en el radar (20-35 dBZ) o un rayo.
-     (30/11/2026: se sacó "probable solo por satélite": acertaba 24 %.)
+   (30/11/2026, verificación estricta: ver calificar.) 2 probable = "Posible
+   tormenta formándose" (61 %); 3 inminente = "Se está formando una tormenta" (94 %).
    - 3 inminente: eco débil o rayo con el tope ya bajo -20 °C.
    Se guarda además un potencial con reglas graduales (estilo SATCAST:
    enfriamiento en 10 y 20 min, cruce de 0 °C, hielo, altura sobre el 0 °C,
@@ -95,6 +96,7 @@ PESOS = {"enfriamiento": 0.30, "persistencia": 0.15, "tope": 0.10, "hielo": 0.15
          "sobre_0c": 0.10, "vapor_ir": 0.05, "ambiente": 0.15}
 NOMBRES = {0: "sin_aviso", 1: "vigilancia", 2: "probable", 3: "inminente"}
 CAPE_INMINENTE = 500.0
+INDICE_ELEVACION_INMINENTE = -2.0
 AVISO_CERCA_KM = 15.0        # 30/11/2026: antes 25 km
 # Aviso temprano (EN PARALELO, no se muestra): solo satélite, nube que se enfría
 # 10 °C o más en 20 min con CAPE >= 1000. Verificación estricta 30/11: 42 %
@@ -234,6 +236,7 @@ def componentes(obj: dict, amb: dict | None) -> dict[str, Any]:
         ev = ambiente_severo.evaluar(amb["registro"])
         cape = numero(ev.get("cape"))
         nivel0 = numero(amb["registro"].get("freezing_level_height"))
+        c["indice_elevacion"] = numero(amb["registro"].get("lifted_index_gfs"))
     c["ambiente"] = rampa(cape, 150.0, 1500.0)
     altura = numero(obj.get("altura_tope_km"))
     c["sobre_0c"] = rampa(altura - nivel0 / 1000.0, 0.5, 4.0) if altura is not None and nivel0 is not None else None
@@ -272,13 +275,23 @@ def calificar(obj: dict, comp: dict, eco: dict, detecciones: int) -> dict[str, A
         limites.append("tope todavía sobre -10 °C: nube chica, casi nunca llega a tormenta")
     elif eco_debil or con_rayos:
         # 30/11/2026 (bloque 5, verificación estricta con el radar guardado: eco de
-        # 35 dBZ en la MISMA nube, a 12 km, en 60 min): eco débil o rayos con
-        # CAPE >= 500 y tope bajo -20 °C acertó 76 % (55/72); sin esa energía, 40 %.
+        # 35 dBZ en la MISMA nube, a 12 km, en 60 min, del 20 al 30/11):
+        #   eco débil o rayos + tope bajo -20 °C + CAPE >= 500 + índice de
+        #   elevación del GFS <= -2 -> 94 % (29/31): "inminente" (se está formando);
+        #   lo mismo sin el índice -> 61 % (27/44): "probable" (posible);
+        #   sin energía en el ambiente o con tope sobre -20 °C -> ~40 %: "vigilancia".
         cape = numero(comp.get("cape"))
-        inestable = cape is not None and cape >= CAPE_INMINENTE
-        grado = 3 if (tope <= TOPE_INMINENTE_C and inestable) else 2
-        if tope <= TOPE_INMINENTE_C and not inestable:
-            limites.append("poca energía en el ambiente (CAPE < 500): probable, no inminente")
+        li = numero(comp.get("indice_elevacion"))
+        inestable = cape is not None and cape >= CAPE_INMINENTE and tope <= TOPE_INMINENTE_C
+        if inestable and li is not None and li <= INDICE_ELEVACION_INMINENTE:
+            grado = 3
+        elif inestable:
+            grado = 2
+            limites.append("sin índice de elevación inestable: posible, no seguro" if li is not None
+                           else "sin índice de elevación del GFS: posible, no seguro")
+        else:
+            grado = 1
+            limites.append("poca energía en el ambiente o tope todavía sobre -20 °C")
     # 30/11/2026 (bloque 5): se sacó "probable" solo por satélite (tope de -20 a
     # -25 °C con hielo cerca del radar). Medido con los registros del 20 al 30/11:
     # acertó 24 % (50 de 210), casi lo mismo que una nube cualquiera (18 %).
@@ -358,7 +371,7 @@ def calcular(goes: dict | None, radar: dict | None, frame: datetime, meteo: dict
              previo: dict | None, dbz: np.ndarray | None, mascara: np.ndarray | None,
              localidades: list[dict] | None = None) -> dict[str, Any]:
     base: dict[str, Any] = {"version": VERSION, "frame_radar_utc": iso(frame),
-                            "modo": "en_paralelo_no_se_muestra",
+                            "modo": "se_muestran_probable_e_inminente",
                             "generado_utc": iso(datetime.now(timezone.utc)),
                             "grados": NOMBRES}
 

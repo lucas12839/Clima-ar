@@ -85,6 +85,11 @@ IA_DIR = DATA_BASE_DIR / "data" / "ia"
 NOWCAST_FILE = RADAR_DIR / "radar_nowcast.json"
 RESULTADO_FILE = RADAR_DIR / "resultado_procesamiento.json"
 DECISION_FILE = IA_DIR / "resultado_final.json"
+FORMACION_FILE = IA_DIR / "formacion_tormentas.json"
+# Bloque 5 (30/11/2026): solo se muestran "probable" (61 %) e "inminente" (94 %),
+# medidos con verificación estricta; y solo si el cálculo tiene 25 min o menos.
+FORMACION_TEXTOS = {2: "Posible tormenta formándose", 3: "Se está formando una tormenta"}
+FORMACION_MAX_MIN = 25.0
 STORM_FILE = IA_DIR / "inteligencia_tormenta.json"
 METEO_FILE = IA_DIR / "estado_meteorologico.json"
 PREDICTION_FILE = (
@@ -2914,8 +2919,26 @@ def _fenomeno_corto(item: Any) -> dict[str, Any]:
     }
 
 
+def _formacion_por_localidad() -> dict[str, dict[str, Any]]:
+    """Aviso de tormenta que se forma cerca de cada localidad (antes del radar)."""
+    from scripts.estaciones.frescura import edad_min
+
+    datos = read_json(FORMACION_FILE) or {}
+    edad = edad_min(datos.get("generado_utc"))
+    if edad is None or edad > FORMACION_MAX_MIN:
+        return {}
+    salida = {}
+    for lid, v in (datos.get("localidades") or {}).items():
+        grado = int(_num(v.get("grado"), 0) or 0) if isinstance(v, dict) else 0
+        if grado in FORMACION_TEXTOS:
+            salida[lid] = {"grado": grado, "texto": FORMACION_TEXTOS[grado],
+                           "distancia_km": _num(v.get("nube_mas_cercana_km"), 0)}
+    return salida
+
+
 def _localidades_resumen() -> list[dict[str, Any]]:
     config = read_json(LOCALIDADES_FILE) or {}
+    formacion = _formacion_por_localidad()
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo")
     tipo = tipo if isinstance(tipo, dict) else {}
@@ -2943,6 +2966,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             "lon": loc.get("lon"),
             "radio_km": loc.get("radio_km"),
             "con_datos": bool(datos),
+            "formacion": formacion.get(loc["id"]),
             "nivel": calif.get("grado"),
             "etiqueta": calif.get("etiqueta"),
             "resumen_ahora": datos.get("resumen_ahora"),

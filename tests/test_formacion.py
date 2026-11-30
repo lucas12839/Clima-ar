@@ -130,7 +130,8 @@ def _con_eco(lat, lon, valor, radio_px=4):
 
 
 METEO = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
-    {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0}]}]}}
+    {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0,
+     "lifted_index_gfs": -4.0}]}]}}
 
 
 def test_pixel_de_es_la_inversa_de_la_georreferencia():
@@ -144,7 +145,7 @@ def test_pixel_de_es_la_inversa_de_la_georreferencia():
 def test_ciclo_completo_aviso_seguimiento_y_ventaja():
     # Ciclo 1: nube que crece, sin eco en el radar.
     s1 = af.calcular(_goes(FRAME, [_objeto()]), _radar(FRAME), FRAME, METEO, None, _dbz_vacio(), None, LOCS)
-    assert s1["estado"] == "ok" and s1["modo"] == "en_paralelo_no_se_muestra"
+    assert s1["estado"] == "ok" and s1["modo"] == "se_muestran_probable_e_inminente"
     o = s1["objetos"][0]
     assert o["tipo"] == "formacion" and o["eco_radar"]["clase"] == "sin_eco"
     c = o["calificacion"]
@@ -218,7 +219,7 @@ def test_grados_calibrados():
     assert grado(tope=-5.0) == 0                      # cúmulo todavía chico
     assert grado(tope=-15.0) == 1                     # crece, sin confirmación
     assert grado(tope=-22.0, hielo=0.9) == 1          # solo satélite: vigilancia (30/11, acertaba 24 %)
-    assert grado(tope=-15.0, eco=25.0) == 2           # eco débil
+    assert grado(tope=-15.0, eco=25.0) == 1           # eco débil con tope sobre -20 °C: vigilancia
     assert grado(tope=-22.0, eco=25.0) == 3           # eco débil y tope bajo -20 °C
     assert grado(tope=-22.0, rayos=2) == 3            # primer rayo
 
@@ -282,13 +283,24 @@ def test_historial_una_linea_por_imagen(tmp_path):
 
 
 def test_inminente_necesita_ambiente_inestable():
-    """30/11 (verificación estricta): eco débil + CAPE >= 500 acertó 76 %; sin energía, 40 %."""
+    """30/11 (verificación estricta): eco débil + CAPE >= 500 + índice <= -2: 94 %;
+    sin el índice, 61 % (probable); sin energía, ~40 % (vigilancia)."""
     poca = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
         {"tiempo_utc": "2026-11-20T18:00", "cape": 300.0, "freezing_level_height": 3600.0}]}]}}
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, poca, None,
                     _con_eco(LAT0, LON0, 25.0), None)
     c = s["objetos"][0]["calificacion"]
-    assert c["grado"] == 2 and any("poca energía" in x for x in c["limites"])
+    assert c["grado"] == 1 and any("poca energía" in x for x in c["limites"])
+    sin_indice = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0}]}]}}
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, sin_indice, None,
+                    _con_eco(LAT0, LON0, 25.0), None)
+    assert s["objetos"][0]["calificacion"]["grado"] == 2
+    estable_gfs = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "lifted_index_gfs": 1.0}]}]}}
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, estable_gfs, None,
+                    _con_eco(LAT0, LON0, 25.0), None)
+    assert s["objetos"][0]["calificacion"]["grado"] == 2
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, METEO, None,
                     _con_eco(LAT0, LON0, 25.0), None)
     assert s["objetos"][0]["calificacion"]["grado"] == 3
@@ -302,3 +314,47 @@ def test_aviso_temprano_en_paralelo():
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0, enf20=5.0)]), _radar(FRAME), FRAME, METEO, None,
                     _dbz_vacio(), None)
     assert s["objetos"][0]["calificacion"]["temprano"] is False
+
+
+def test_pagina_muestra_solo_probable_e_inminente_y_frescos(tmp_path, monkeypatch):
+    import json as _json
+    import os
+    from datetime import datetime as _dt, timezone as _tz
+
+    os.environ.setdefault("CLIMAAR_REMOTE_DATA_ENABLED", "0")
+    import app
+
+    p = tmp_path / "formacion.json"
+    ahora = _dt.now(_tz.utc).isoformat()
+    p.write_text(_json.dumps({"generado_utc": ahora, "localidades": {
+        "a": {"grado": 3, "nube_mas_cercana_km": 8.2}, "b": {"grado": 2}, "c": {"grado": 1}, "d": {"grado": 0}}}))
+    monkeypatch.setattr(app, "FORMACION_FILE", p)
+    f = app._formacion_por_localidad()
+    assert f["a"]["texto"] == "Se está formando una tormenta" and f["b"]["texto"] == "Posible tormenta formándose"
+    assert "c" not in f and "d" not in f
+    p.write_text(_json.dumps({"generado_utc": "2026-11-01T00:00:00Z", "localidades": {"a": {"grado": 3}}}))
+    assert app._formacion_por_localidad() == {}
+
+
+def test_indice_de_elevacion_gfs_se_suma_al_ambiente(monkeypatch):
+    import meteorologia_fusion as mf
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [{"hourly": {"time": ["2026-11-30T18:00"], "lifted_index": [-3.5]}}]
+
+    monkeypatch.setattr(mf.requests, "get", lambda *a, **k: R())
+    amb = [{"latitud": -38.7, "longitud": -62.2, "datos": [{"tiempo_utc": "2026-11-30T18:00"}]}]
+    assert mf.agregar_indice_elevacion_gfs(amb)["estado"] == "ok"
+    assert amb[0]["datos"][0]["lifted_index_gfs"] == -3.5
+
+    def falla(*a, **k):
+        raise TimeoutError("sin respuesta")
+
+    monkeypatch.setattr(mf.requests, "get", falla)
+    amb = [{"latitud": -38.7, "longitud": -62.2, "datos": [{"tiempo_utc": "2026-11-30T18:00"}]}]
+    assert mf.agregar_indice_elevacion_gfs(amb)["estado"] == "error"
+    assert "lifted_index_gfs" not in amb[0]["datos"][0]
