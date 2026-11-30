@@ -3082,7 +3082,48 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
         })
 
     salida.sort(key=lambda x: -(x.get("intensidad") or 0))
+    # Bloque 3 (30/11/2026): celda aislada, dispersas, organizadas o en línea.
+    org = _organizacion(salida, _imagenes_previas(seguimiento, kmpx))
+    for t, o in zip(salida, org["por_celda"]):
+        t["organizacion"] = o
+    _ORG_ULTIMA["resumen"] = org["resumen"]
     return salida
+
+
+_ORG_ULTIMA: dict[str, Any] = {}
+
+
+def _imagenes_previas(seguimiento: dict[str, Any], kmpx: float, cuantas: int = 2) -> list[list[dict[str, Any]]]:
+    """Celdas de las imágenes anteriores, armadas con el historial de cada
+    tormenta (bloque 3: continuidad del nombre entre imágenes)."""
+    actual = parse_iso(seguimiento.get("ultimo_radar_timestamp"))
+    por_ts: dict[Any, list[dict[str, Any]]] = {}
+    for t in seguimiento.get("tracks") or []:
+        if not isinstance(t, dict):
+            continue
+        for h in t.get("historial") or []:
+            ts = parse_iso(h.get("timestamp")) if isinstance(h, dict) else None
+            if ts is None or (actual is not None and ts >= actual):
+                continue
+            ll = _pixel_a_latlon(h.get("x"), h.get("y"))
+            if ll:
+                por_ts.setdefault(ts, []).append(
+                    {"lat": ll[0], "lon": ll[1], "tamano_km2": (_num(h.get("pixeles")) or 0) * kmpx * kmpx})
+    claves = sorted(por_ts, reverse=True)[:cuantas]
+    return [por_ts[k] for k in claves]
+
+
+def _organizacion(tormentas: list[dict[str, Any]], previas=None) -> dict[str, Any]:
+    if str(BASE_DIR / "scripts") not in sys.path:
+        sys.path.insert(0, str(BASE_DIR / "scripts"))
+    import organizacion_tormentas
+
+    return organizacion_tormentas.clasificar(tormentas, previas)
+
+
+def _resumen_organizacion(tormentas: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Lo más organizado que hay en los 240 km (lo calculó _tormentas_mapa)."""
+    return _ORG_ULTIMA.get("resumen") if tormentas else None
 
 
 # ============================================================
@@ -3309,11 +3350,13 @@ def resumen() -> dict[str, Any]:
     amb = amb if isinstance(amb, dict) else {}
     geo = radar_geo()
 
+    tormentas = _tormentas_mapa()
     return {
         "ciudad": CITY,
         "tiempo_actual": _tiempo_actual(),
         "localidades": _localidades_resumen(),
-        "tormentas": _tormentas_mapa(),
+        "tormentas": tormentas,
+        "organizacion": _resumen_organizacion(tormentas),
         "ambiente": amb.get("etiqueta"),
         "radar": {
             "bounds": geo.get("bounds"),

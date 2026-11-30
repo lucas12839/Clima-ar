@@ -331,10 +331,18 @@ function nivelIntensidad(t) {
   return i >= 6 ? 4 : i >= 5 ? 3 : i >= 3 ? 2 : 1;   // escala del radar 1-6 → 1-4
 }
 
+function orgTexto(t) {
+  const o = t.organizacion;
+  if (!o || !o.etiqueta) return "";
+  return o.celdas_en_sistema > 1 ? ` · ${o.etiqueta.toLowerCase()} (${o.celdas_en_sistema} celdas, ${fmt(o.largo_km)} km)` : ` · ${o.etiqueta.toLowerCase()}`;
+}
+
 function pintarListaTormentas() {
   const ts = (estado.resumen && estado.resumen.tormentas) || [];
   const loc = localidadActual();
-  $("cuentaTormentas").textContent = ts.length ? `${ts.length} en 240 km` : "";
+  const org = estado.resumen && estado.resumen.organizacion;
+  // Bloque 3 (30/11/2026): cómo están organizadas (aisladas, dispersas, en sistema o en línea).
+  $("cuentaTormentas").textContent = ts.length ? `${ts.length} en 240 km` + (org && org.etiqueta ? ` · ${org.etiqueta}` : "") : "";
   if (!ts.length) {
     $("listaTormentas").innerHTML = '<li class="vacia">El radar no ve lluvia ni tormentas en los 240 km. ClimaAR sigue vigilando cada imagen nueva.</li>';
     return;
@@ -351,7 +359,7 @@ function pintarListaTormentas() {
     const tend = TENDENCIA_TXT[t.tendencia_area];
     const hist = historiaTexto(t, p, loc ? loc.nombre : "el radar");
     return `<li data-n="${n}"><span class="num">N.º ${esc(t.id)}</span>
-      <div><b>${esc(nombreCelda(t))}</b>${num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : ""}${tend ? ` · ${esc(tend)}` : ""}
+      <div><b>${esc(nombreCelda(t))}</b>${num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : ""}${tend ? ` · ${esc(tend)}` : ""}${orgTexto(t)}
       <br><span class="suave">a ${esc(fmt(d))} km al ${esc(donde)} de ${esc(loc ? loc.nombre : "el radar")} · ${esc(mov)}</span>
       ${hist.length ? `<details class="historia"><summary>Su historia</summary>${hist.map(x => `<p>${esc(x)}</p>`).join("")}<button class="boton chico" data-ver="${esc(t.id)}">Ver en el mapa</button></details>` : ""}</div></li>`;
   }).join("");
@@ -412,7 +420,7 @@ function fichaTormenta(t) {
   const lineas = [mov + ".", ...h];
   L.popup({ className: "ficha", maxWidth: 230, autoPanPadding: [10, 10] })
     .setLatLng([t.lat, t.lon])
-    .setContent(`<b>N.º ${esc(t.id)} · ${esc(nombreCelda(t))}</b>` +
+    .setContent(`<b>N.º ${esc(t.id)} · ${esc(nombreCelda(t))}</b>${esc(orgTexto(t))}` +
       (num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : "") + lineas.map(x => `<br>${esc(x)}`).join(""))
     .openOn(mapa.m);
 }
