@@ -781,6 +781,13 @@ jobs:
           # aguas abajo. Falla segura: el script nunca corta el ciclo. Se valida solo en vivo.
           timeout 90 python scripts/estaciones/alarma_llegada.py || echo "AVISO: alarma de estaciones no disponible en este ciclo"
 
+      - name: Predicción a la vista por localidad, "¿se acerca algo?" (bloque 9, se ve)
+        run: |
+          set -euo pipefail
+          # Va después de la alarma de estaciones (es una de las segundas fuentes).
+          # Falla segura: el script nunca corta el ciclo. Se corrige solo con lo verificado.
+          timeout 120 python scripts/prediccion_localidad.py || echo "AVISO: predicción por localidad no disponible en este ciclo"
+
       - name: Puntaje de gravedad contra lo medido e informe mensual de aciertos (en paralelo)
         run: |
           set -euo pipefail
