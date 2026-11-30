@@ -152,7 +152,7 @@ def test_textos_con_enlace_propio_y_sin_smn():
     assert fb.PIE_INFORME in m and fb.PIE_INFORME not in t
     assert t.startswith("⚠️ ADVERTENCIA")
     r2 = resumen(loc("medanos", 2, nombre="Médanos"))
-    assert fb.texto_tormenta(fb.situacion(r2), r2, AHORA).startswith("⚠️ ADVERTENCIA · Tormentas moderadas")
+    assert fb.texto_tormenta(fb.situacion(r2), r2, AHORA).startswith("⚠️ ADVERTENCIA · Tormentas en la zona")
     assert "posible severo" in t and "Llega en ~25 min (cerca de las 16:01)" in t
     assert "Máxima 27°" in m and "80 %" in m
 
@@ -272,7 +272,7 @@ def test_informe_con_tormentas_lleva_el_radar(monkeypatch):
 
 
 def test_viento_solo_no_es_tormenta():
-    # Caso real 25/11 9:20: Sierra de la Ventana nivel 2 por viento (sin lluvia) → "Tormentas moderadas".
+    # Caso real 25/11 9:20: Sierra de la Ventana nivel 2 por viento (sin lluvia) → "Tormentas en la zona".
     r = resumen(loc("sierra_de_la_ventana", 2, nombre="Sierra de la Ventana", solo_viento=True))
     assert fb.situacion(r) is None
     # Viento fuerte (nivel 3) sí, pero como advertencia de VIENTO.
@@ -284,7 +284,7 @@ def test_viento_solo_no_es_tormenta():
     # y la línea de la otra localidad dice que es viento.
     r = resumen(loc("sierra_de_la_ventana", 3, solo_viento=True), loc("punta_alta", 2))
     t = fb.texto_tormenta(fb.situacion(r), r, AHORA)
-    assert t.startswith("⚠️ ADVERTENCIA · Tormentas moderadas") and "Viento fuerte" in t
+    assert t.startswith("⚠️ ADVERTENCIA · Tormentas en la zona") and "Viento fuerte" in t
     # Eco en arco del radar sin rayos: no alcanza solo (puede ser un eco falso).
     l = loc("medanos", 3, solo_viento=True)
     l["fenomenos"]["viento"]["fuente"] = "radar"
@@ -341,7 +341,7 @@ def test_eco_y_rayos_es_tormenta_y_dice_solo_lo_confirmado():
     sit = fb.situacion(resumen(l))
     assert sit["clase"] == "tormenta" and sit["nivel"] == 2
     t = fb.texto_tormenta(sit, resumen(l), AHORA)
-    assert "Tormentas moderadas" in t and "Lluvia moderada con rayos seguidos" in t and "viento" not in t
+    assert "Tormentas en la zona" in t and "Lluvia moderada con rayos seguidos" in t and "viento" not in t
     assert "#Tormenta" in t
 
 

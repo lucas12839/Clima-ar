@@ -272,8 +272,9 @@ function pintarVivo() {
     edad !== null ? `hace ${fmt(edad)} min` : "—",
     !frame ? "mal" : r.radar_retrasado || (edad !== null && edad > 20) ? "atraso" : "ok");
   const ts = r.tormentas || [];
-  const fuertes = ts.filter(t => num(t.intensidad) >= 5).length;
-  chip("chipTormentas", String(ts.length), fuertes ? `${fuertes} tormenta${fuertes > 1 ? "s" : ""} fuerte${fuertes > 1 ? "s" : ""}` : "en 240 km", fuertes ? "activo" : "ok");
+  // 30/11/2026: antes contaba como "tormenta fuerte" cualquier eco rojo.
+  const conRayos = ts.filter(esTormenta).length;
+  chip("chipTormentas", String(ts.length), conRayos ? `${conRayos} con rayos` : "ecos en 240 km", conRayos ? "activo" : "ok");
   const ry = r.rayos || {};
   chip("chipRayos", ry.disponible ? String(ry.ultimos_10_min ?? 0) : "sin datos",
     ry.disponible ? `últimos 10 min · ${fmt(ry.ultima_hora)} en la hora` : "satélite sin datos nuevos",
@@ -312,7 +313,18 @@ function pintarLocalidades() {
   }));
 }
 
-const INTENSIDAD_TXT = { DEBIL: "Lluvia débil", MODERADO: "Lluvia moderada", FUERTE: "Tormenta fuerte", MUY_FUERTE: "Tormenta muy fuerte" };
+/* Nombres (30/11/2026, bloque 2 del plan). El color del radar mide la lluvia,
+   no la fuerza de la tormenta: un eco rojo puede ser un chaparrón de pocos
+   minutos. Por eso cada eco se nombra por su lluvia, y "Tormenta" solo si el
+   satélite ve rayos en la celda. Tormenta fuerte y severa salen de varias
+   evidencias juntas (nivel de cada localidad), nunca del color.
+   MUY_FUERTE es el nombre viejo de INTENSO (puede quedar en datos guardados). */
+const INTENSIDAD_TXT = { DEBIL: "Lluvia débil", MODERADO: "Lluvia moderada", FUERTE: "Lluvia fuerte", INTENSO: "Lluvia fuerte", MUY_FUERTE: "Lluvia fuerte" };
+const esTormenta = t => num(t.rayos_cerca) > 0;
+function nombreCelda(t) {
+  const lluvia = INTENSIDAD_TXT[t.nivel_intensidad] || "Eco de lluvia";
+  return esTormenta(t) ? `Tormenta · ${lluvia.toLowerCase()}` : lluvia;
+}
 const TENDENCIA_TXT = { FORTALECIENDOSE: "creciendo", CRECIENDO: "creciendo", DEBILITANDOSE: "debilitándose", ESTABLE: "estable" };
 function nivelIntensidad(t) {
   const i = num(t.intensidad) || 0;
@@ -339,7 +351,7 @@ function pintarListaTormentas() {
     const tend = TENDENCIA_TXT[t.tendencia_area];
     const hist = historiaTexto(t, p, loc ? loc.nombre : "el radar");
     return `<li data-n="${n}"><span class="num">N.º ${esc(t.id)}</span>
-      <div><b>${esc(INTENSIDAD_TXT[t.nivel_intensidad] || "Eco de lluvia")}</b>${num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : ""}${tend ? ` · ${esc(tend)}` : ""}
+      <div><b>${esc(nombreCelda(t))}</b>${num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : ""}${tend ? ` · ${esc(tend)}` : ""}
       <br><span class="suave">a ${esc(fmt(d))} km al ${esc(donde)} de ${esc(loc ? loc.nombre : "el radar")} · ${esc(mov)}</span>
       ${hist.length ? `<details class="historia"><summary>Su historia</summary>${hist.map(x => `<p>${esc(x)}</p>`).join("")}<button class="boton chico" data-ver="${esc(t.id)}">Ver en el mapa</button></details>` : ""}</div></li>`;
   }).join("");
@@ -356,7 +368,7 @@ function pintarListaTormentas() {
    sugerencia de Alex): desde cuándo se la sigue, de dónde vino, cuántos km
    recorrió, su máximo y cuánto ganó o perdió. Nada se calcula acá: sale todo
    de la estructura. */
-const NIVEL_ECO = ["", "lluvia débil", "lluvia moderada", "tormenta fuerte", "tormenta muy fuerte"];
+const NIVEL_ECO = ["", "lluvia débil", "lluvia moderada", "lluvia fuerte", "lluvia fuerte con núcleo intenso"];
 const ecoTxt = i => NIVEL_ECO[nivelIntensidad({ intensidad: i })] || "eco de lluvia";
 function duracionTxt(min) {
   min = Math.round(num(min) || 0);
@@ -400,7 +412,7 @@ function fichaTormenta(t) {
   const lineas = [mov + ".", ...h];
   L.popup({ className: "ficha", maxWidth: 230, autoPanPadding: [10, 10] })
     .setLatLng([t.lat, t.lon])
-    .setContent(`<b>N.º ${esc(t.id)} · ${esc(INTENSIDAD_TXT[t.nivel_intensidad] || "Eco de lluvia")}</b>` +
+    .setContent(`<b>N.º ${esc(t.id)} · ${esc(nombreCelda(t))}</b>` +
       (num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : "") + lineas.map(x => `<br>${esc(x)}`).join(""))
     .openOn(mapa.m);
 }
@@ -427,11 +439,14 @@ function rumbo(a, b) {
    La hora de llegada solo la da el sistema (no se calcula acá). */
 function textoCelda(loc) {
   const ts = (estado.resumen && estado.resumen.tormentas) || [];
-  if (!ts.length) return "El radar no ve tormentas en la zona.";
+  if (!ts.length) return "El radar no ve lluvia ni tormentas en la zona.";
   const p = [loc.lat, loc.lon];
-  const c = ts.map(t => ({ t, d: distKm(p, [t.lat, t.lon]) })).sort((a, b) => a.d - b.d)[0];
+  // Primero la tormenta (con rayos) más cercana; si no hay, el eco de lluvia.
+  const cerca = ts.map(t => ({ t, d: distKm(p, [t.lat, t.lon]) })).sort((a, b) => a.d - b.d);
+  const c = cerca.find(x => esTormenta(x.t)) || cerca[0];
   const donde = NOMBRE_PUNTO[punto(rumbo(p, [c.t.lat, c.t.lon]))];
-  let txt = `Tormenta más cercana: a ${fmt(c.d)} km al ${donde}`;
+  let txt = esTormenta(c.t) ? `Tormenta más cercana: a ${fmt(c.d)} km al ${donde}`
+    : `Lluvia más cercana (sin rayos): a ${fmt(c.d)} km al ${donde}`;
   if (c.t.direccion && num(c.t.velocidad_kmh) > 2) {
     txt += `, se mueve hacia el ${NOMBRE_PUNTO[c.t.direccion] || c.t.direccion}`;
     txt += c.t.movimiento_dudoso ? " (velocidad incierta)" : ` a ${fmt(c.t.velocidad_kmh)} km/h`;

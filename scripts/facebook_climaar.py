@@ -777,11 +777,12 @@ def _que(n: int, clase: str = "tormenta") -> str:
     elif clase is False:
         clase = "tormenta"
     if clase == "viento":
-        return "Viento fuerte en la zona" if n <= 3 else "Viento posiblemente severo en la zona"
+        return "Viento fuerte en la zona" if n <= 3 else "Posible viento severo en la zona"
     if clase == "lluvia":
-        return "Lluvia fuerte en la zona" if n <= 3 else "Lluvia posiblemente severa en la zona"
-    return {2: "Tormentas moderadas en la zona", 3: "Tormenta fuerte en la zona"}.get(
-        n, "Tormenta posiblemente severa en la zona")
+        return "Lluvia fuerte en la zona" if n <= 3 else "Posible lluvia severa en la zona"
+    # 30/11/2026: solo Tormenta, Tormenta fuerte y Tormenta severa.
+    return {2: "Tormentas en la zona", 3: "Tormenta fuerte en la zona"}.get(
+        n, "Posible tormenta severa en la zona")
 
 
 def texto_tormenta(sit: dict, resumen: dict, ahora: datetime) -> str:

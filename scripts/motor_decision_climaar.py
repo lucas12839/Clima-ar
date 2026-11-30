@@ -144,7 +144,7 @@ def radar_intensity(nowcast):
     if nivel_max is not None:
         score += min(nivel_max / 6.0, 1.0) * 0.55
         if nivel_max >= 6:
-            reasons.append("RMA10 nivel MUY_FUERTE")
+            reasons.append("RMA10 nivel INTENSO")
         elif nivel_max >= 5:
             reasons.append("RMA10 nivel FUERTE")
         elif nivel_max >= 4:
@@ -872,7 +872,7 @@ def main():
     operational_score = clamp(operational_score)
 
     if operational_score >= 0.75:
-        state = "actividad_muy_fuerte"
+        state = "actividad_intensa"
     elif operational_score >= 0.55:
         state = "fuerte"
     elif operational_score >= 0.35:
@@ -903,9 +903,9 @@ def main():
         threatens = True
 
     # Un sistema que no amenaza a Bahia Blanca no puede presentarse como
-    # estado fuerte/muy fuerte para la ciudad solo por su eco radar.
+    # estado fuerte o intenso para la ciudad solo por su eco radar.
     if radar_activity and not threatens and state in (
-        "actividad_muy_fuerte",
+        "actividad_intensa",
         "fuerte",
     ):
         state = "activa"

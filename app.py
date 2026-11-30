@@ -3012,6 +3012,7 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
 
     kmpx = _km_por_pixel()
     salida = []
+    rayos = _rayos_posiciones(RAYOS_CELDA_MIN)
 
     for t in seguimiento.get("tracks") or []:
         if not isinstance(t, dict):
@@ -3060,6 +3061,18 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
             "movimiento_dudoso": bool(t.get("movimiento_dudoso")),
             "tamano_km2": _num(
                 (t.get("pixeles") or 0) * kmpx * kmpx, 0
+            ),
+            # Rayos del satélite a menos de RAYOS_CELDA_KM de la celda en los
+            # últimos RAYOS_CELDA_MIN minutos (None = sin datos de rayos: no
+            # se puede decir que no tenga). 30/11/2026: la página llamaba
+            # "tormenta fuerte" a cualquier eco rojo; ahora "Tormenta" solo
+            # si tiene rayos, y lo demás se nombra por la lluvia.
+            "rayos_cerca": (
+                sum(
+                    1 for la, lo in rayos
+                    if _dist_km(pos[0], pos[1], la, lo) <= RAYOS_CELDA_KM
+                )
+                if rayos is not None else None
             ),
             "recorrido": recorrido,
             "historia": _historia_celda(historial_completo),
@@ -3295,6 +3308,34 @@ def _precision_trayectoria() -> dict[str, Any] | None:
     if km is None or not n:
         return None
     return {"minutos": 10, "mediana_km": km, "muestras": int(n)}
+
+
+RAYOS_CELDA_KM = 15.0
+RAYOS_CELDA_MIN = 15.0
+
+
+def _rayos_posiciones(minutos: float) -> list[tuple[float, float]] | None:
+    """Rayos (lat, lon) de los últimos `minutos`, o None si los datos de
+    rayos son viejos (más de 40 min) y no sirven para decir "sin rayos"."""
+    datos = read_json(RAYOS_MAPA_FILE) or {}
+    if not isinstance(datos, dict):
+        return None
+    actualizado = parse_iso(datos.get("actualizado_utc"))
+    ahora = datetime.now(timezone.utc)
+    if actualizado is None:
+        return None
+    edad = (ahora - actualizado).total_seconds() / 60.0
+    if not -5 <= edad <= 40:
+        return None
+    limite = ahora.timestamp() - minutos * 60.0
+    salida = []
+    for r in datos.get("rayos") or []:
+        if not isinstance(r, (list, tuple)) or len(r) < 3:
+            continue
+        la, lo, t = _num(r[0], 4), _num(r[1], 4), _num(r[2], 0)
+        if None not in (la, lo, t) and limite <= t <= ahora.timestamp() + 60:
+            salida.append((la, lo))
+    return salida
 
 
 def _rayos_recientes() -> dict[str, Any]:
