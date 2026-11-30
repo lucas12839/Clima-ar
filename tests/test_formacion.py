@@ -279,3 +279,26 @@ def test_historial_una_linea_por_imagen(tmp_path):
     assert len(lineas) == 1 and json.loads(lineas[0])["objetos"][0]["grado"] == 1
     vacio = af.calcular(_goes(FRAME, []), _radar(FRAME), FRAME, None, None, _dbz_vacio(), None, LOCS)
     assert "no se guarda" in af._historial(vacio, tmp_path)
+
+
+def test_inminente_necesita_ambiente_inestable():
+    """30/11 (verificación estricta): eco débil + CAPE >= 500 acertó 76 %; sin energía, 40 %."""
+    poca = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 300.0, "freezing_level_height": 3600.0}]}]}}
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, poca, None,
+                    _con_eco(LAT0, LON0, 25.0), None)
+    c = s["objetos"][0]["calificacion"]
+    assert c["grado"] == 2 and any("poca energía" in x for x in c["limites"])
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, METEO, None,
+                    _con_eco(LAT0, LON0, 25.0), None)
+    assert s["objetos"][0]["calificacion"]["grado"] == 3
+
+
+def test_aviso_temprano_en_paralelo():
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0, enf20=12.0)]), _radar(FRAME), FRAME, METEO, None,
+                    _dbz_vacio(), None)
+    c = s["objetos"][0]["calificacion"]
+    assert c["temprano"] is True and c["grado"] == 1      # no sube el grado: se mide aparte
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0, enf20=5.0)]), _radar(FRAME), FRAME, METEO, None,
+                    _dbz_vacio(), None)
+    assert s["objetos"][0]["calificacion"]["temprano"] is False
