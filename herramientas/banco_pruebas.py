@@ -276,10 +276,14 @@ def _lo_que_tapa_el_mapa(copia: Path, png: Path) -> dict | None:
         if desc.exists():
             import base64
             import zlib
-            texto = (json.loads(desc.read_text(encoding="utf-8")).get("frames") or {}).get(png.stem)
+            datos = json.loads(desc.read_text(encoding="utf-8"))
+            texto = (datos.get("frames") or {}).get(png.stem)
             if texto:
                 bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(texto)), np.uint8))
                 tapa = bits[:PX * PX].reshape(PX, PX).astype(bool)
+                if png.stem in (datos.get("sin_satelite") or []):
+                    with Image.open(copia / "config/clutter_rma10.png") as m:
+                        tapa = tapa | (np.asarray(m.convert("L")) > 127)
         if tapa is None:
             with Image.open(copia / "config/clutter_rma10.png") as m:
                 tapa = np.asarray(m.convert("L")) > 127

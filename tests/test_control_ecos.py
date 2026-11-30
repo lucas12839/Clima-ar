@@ -114,3 +114,14 @@ def test_borde_de_tormenta_real_lejos_de_la_nube_fria_no_se_corta():
     frio[195:215, 195:225] = -30.0       # nube de tormenta solo en una punta
     limpia, quitado, _ = pr.control_ecos_sin_nube(niv, dbz, frio=frio, rayos=np.zeros_like(niv, bool))
     assert not quitado.any() and (limpia[200:260, 200:220] == 5).all()
+
+
+def test_sin_satelite_el_mapa_suma_la_mascara_fija(tmp_path):
+    m = np.zeros((512, 512), bool)
+    destino = tmp_path / "d.json"
+    pr.guardar_descartados(m, ruta_actual=tmp_path / "20261126041000.png", path=destino, con_satelite=False)
+    fija = pr.cargar_mascara_clutter((512, 512))
+    leida = pr.leer_descartados("20261126041000", path=destino)
+    assert fija is not None and (leida == fija).all()
+    pr.guardar_descartados(m, ruta_actual=tmp_path / "20261126042000.png", path=destino, con_satelite=True)
+    assert not pr.leer_descartados("20261126042000", path=destino).any()

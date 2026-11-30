@@ -609,8 +609,11 @@ def textura_nucleo(nucleo, matriz_dbz, hora_local=None):
     }
 
 
-def guardar_descartados(descartar, ruta_actual=None, path=None):
-    """Guarda qué píxeles se descartaron en esta imagen (últimas 3 horas)."""
+def guardar_descartados(descartar, ruta_actual=None, path=None, con_satelite=True):
+    """Guarda qué píxeles se descartaron en esta imagen (últimas 3 horas).
+
+    `con_satelite=False`: esa imagen no tuvo satélite (no se pudieron sacar
+    los ecos sin nube); el mapa suma la máscara fija para no mostrar de más."""
     import base64
     import zlib
 
@@ -632,12 +635,16 @@ def guardar_descartados(descartar, ruta_actual=None, path=None):
         k: v for k, v in frames.items()
         if datetime.strptime(k, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).timestamp() >= limite
     }
+    sin_sat = {k for k in (datos.get("sin_satelite") or []) if k in frames and k != clave}
+    if not con_satelite:
+        sin_sat.add(clave)
     path.write_text(json.dumps({
         "version": 1,
         "descripcion": "Píxeles del radar que la estructura no usa en cada imagen (ecos fijos y "
                        "ecos sin nube encima). 512x512, packbits + zlib + base64. Lo lee el mapa.",
         "forma": list(descartar.shape),
         "frames": dict(sorted(frames.items())),
+        "sin_satelite": sorted(sin_sat),
     }, separators=(",", ":")), encoding="utf-8")
 
 
@@ -654,7 +661,12 @@ def leer_descartados(clave, path=None, forma=(512, 512)):
             return None
         bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(texto)), dtype=np.uint8))
         n = forma[0] * forma[1]
-        return bits[:n].reshape(forma).astype(bool)
+        mascara = bits[:n].reshape(forma).astype(bool)
+        if clave in (datos.get("sin_satelite") or []):
+            fija = cargar_mascara_clutter(forma)
+            if fija is not None:
+                mascara = mascara | fija
+        return mascara
     except (OSError, ValueError, TypeError, zlib.error):
         return None
 
@@ -985,7 +997,8 @@ def main():
     )
     print("Control de ecos:", control_eco)
     try:
-        guardar_descartados((matriz_original > 0) & (matriz_dinamica == 0), ruta_actual=ACTUAL)
+        guardar_descartados((matriz_original > 0) & (matriz_dinamica == 0), ruta_actual=ACTUAL,
+                            con_satelite=control_eco["satelite"])
     except Exception as exc:  # nunca corta el ciclo
         print(f"AVISO: no se pudo guardar lo descartado: {type(exc).__name__}")
     referencia = _referencia(ACTUAL)
