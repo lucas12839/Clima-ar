@@ -158,8 +158,10 @@ def validar_formacion(radar_ts: datetime) -> None:
     if f.get("frame_radar_utc") is None or parse_utc(f["frame_radar_utc"], "formacion.frame_radar_utc") != radar_ts:
         print("Tormentas en formación: de otra imagen (permitido)")
         return
-    if f.get("modo") != "en_paralelo_no_se_muestra":
-        fail(f"tormentas en formación en modo {f.get('modo')!r}: todavía debe correr en paralelo")
+    # 30/11/2026 (bloque 5): se muestran "probable" e "inminente" (aprobado por Lucas).
+    # El modo viejo se acepta mientras quede un archivo anterior al cambio.
+    if f.get("modo") not in ("se_muestran_probable_e_inminente", "en_paralelo_no_se_muestra"):
+        fail(f"tormentas en formación en modo {f.get('modo')!r}: modo desconocido")
     if f.get("objetos"):
         hora = parse_utc(f.get("hora_satelite_utc"), "formacion.hora_satelite_utc")
         minutos = (radar_ts - hora).total_seconds() / 60.0
