@@ -389,6 +389,13 @@ def actualizacion_con_error(raiz=None):
     return None
 
 
+def cambio_estado_actualizacion(act_error, publicado) -> bool:
+    """Hay que publicar ya: apareció un error nuevo o se arregló uno publicado.
+    30/11/2026: antes solo se publicaba el error; al arreglarse, la vigilancia
+    siguió avisando del error viejo hasta 6 h (hasta la publicación siguiente)."""
+    return act_error != publicado
+
+
 def info_servicio(gh, raiz=None, error_consultas=None):
     """Qué código corre, cuándo vence la clave y la última actualización automática."""
     raiz = Path(raiz) if raiz else Path(__file__).resolve().parents[1]
@@ -545,7 +552,7 @@ def main(argv=None):
             # Una actualización automática que falla se publica enseguida (no
             # a las 6 h): la vigilancia avisa con la causa (24/11/2026).
             act_error = actualizacion_con_error()
-            if act_error and act_error != error_actualizacion_publicado:
+            if cambio_estado_actualizacion(act_error, error_actualizacion_publicado):
                 ultima_info = 0.0
             if ultimo_latido and time.monotonic() - ultima_info >= INFO_CADA_SEG:
                 try:

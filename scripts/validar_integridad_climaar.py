@@ -8,7 +8,6 @@ desincronización, cambio de principal o inclusión de ecos estáticos.
 from __future__ import annotations
 
 import json
-import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -521,7 +520,7 @@ def main() -> None:
     nuclei = nc.get("nucleos")
     if not isinstance(nuclei, list) or not nuclei:
         fail("Nowcast no contiene núcleos operativos")
-    principal_nucleus = find_track(nuclei, candidate, "nowcast.nucleos")
+    find_track(nuclei, candidate, "nowcast.nucleos")
 
     geo_nuclei = nc.get("nucleos_georreferenciados")
     if not isinstance(geo_nuclei, list):
