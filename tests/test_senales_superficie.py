@@ -50,7 +50,7 @@ class ClasificacionConEstacionesTest(unittest.TestCase):
         self.assertIn("viento", res["etiqueta"])
 
     def test_lluvia_medida_confirma_inundacion(self):
-        res = self.base(superficie={"lluvia_1h_mm": 35, "lluvia_3h_mm": 60})
+        res = self.base(superficie={"lluvia_1h_mm": 65, "lluvia_3h_mm": 110})
         self.assertEqual(res["nivel"], 8)
         self.assertEqual(res["amenazas"]["inundacion"]["fuente"], "estaciones")
 

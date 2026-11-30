@@ -95,11 +95,11 @@ class SeveroTest(unittest.TestCase):
         self.assertEqual(r["calificacion"]["etiqueta"], "Severa (viento)")
 
     def test_lluvia_acumulada_por_radar_es_posible_severa(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=40, lluvia_3h_mm=33))
+        r = fen.evaluar(radar=radar(dbz_ciudad=40, lluvia_3h_mm=105))
         self.assertEqual(r["fenomenos"]["lluvia"]["categoria"], "posible severa")
 
     def test_lluvia_medida_confirma_severa(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=40), superficie={"lluvia_1h_mm": 35, "lluvia_3h_mm": 60})
+        r = fen.evaluar(radar=radar(dbz_ciudad=40), superficie={"lluvia_1h_mm": 65, "lluvia_3h_mm": 110})
         self.assertEqual(r["fenomenos"]["lluvia"]["categoria"], "severa")
         self.assertEqual(r["calificacion"]["etiqueta"], "Severa (lluvia)")
 
@@ -187,7 +187,8 @@ class IntegracionTest(unittest.TestCase):
         self.assertEqual(r1["fenomenos"]["viento"]["grado"], 4)
         self.assertTrue(r2["fenomenos"]["viento"]["mantenido"])
         self.assertEqual(r2["ahora"]["viento"]["grado"], 0)
-        self.assertEqual(r3["calificacion"]["etiqueta"], "Débil (lluvia)")
+        # 30 dBZ ~ 2,7 mm/h: moderada en la escala del SMN (2-15 mm/h).
+        self.assertEqual(r3["calificacion"]["etiqueta"], "Moderada (lluvia)")
 
     def test_sin_radar(self):
         r = self.base(radar_disponible=False, superficie={"lluvia_1h_mm": 4})
@@ -252,14 +253,40 @@ class AmbienteTest(unittest.TestCase):
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "probable")
 
 
+class EscalaSMNTest(unittest.TestCase):
+    """30/11/2026: escala de lluvia del SMN, validada con pluviómetros de Chaco y Formosa."""
+
+    def test_intensidad(self):
+        self.assertEqual(fen.grado_lluvia_mm_h(1.5), 1)
+        self.assertEqual(fen.grado_lluvia_mm_h(2.0), 2)
+        self.assertEqual(fen.grado_lluvia_mm_h(14.9), 2)
+        self.assertEqual(fen.grado_lluvia_mm_h(15.0), 3)
+        self.assertEqual(fen.grado_lluvia_mm_h(80.0), 3)   # un instante torrencial no es severa
+
+    def test_casos_medidos(self):
+        # Máximos del radar crudo en 1/3/6 h (comparar_casos_recoleccion.py).
+        casos = {"formosa_27_11": (51.3, 104.7, 112.9, 4), "san_martin_24_11": (46.8, 68.6, 77.0, 3),
+                 "solari_24_11": (44.2, 55.1, 55.6, 3), "resistencia_24_11": (15.5, 23.7, 29.5, 0)}
+        for nombre, (l1, l3, l6, esperado) in casos.items():
+            self.assertEqual(fen.grado_lluvia_acumulada(l1, l3, l6)[0], esperado, nombre)
+
+    def test_acumulado_fuerte_sube_a_fuerte(self):
+        r = fen.evaluar(radar=radar(mm_h_area=6.0, lluvia_1h_mm=10, lluvia_3h_mm=55))
+        self.assertEqual(r["fenomenos"]["lluvia"]["grado"], 3)
+
+    def test_30_mm_en_3_h_ya_no_es_severa(self):
+        r = fen.evaluar(radar=radar(mm_h_area=6.0, lluvia_1h_mm=10, lluvia_3h_mm=33))
+        self.assertEqual(r["fenomenos"]["lluvia"]["grado"], 2)
+
+
 class AcumuladoTest(unittest.TestCase):
     def test_si_ya_paro_no_es_severa(self):
-        r = fen.evaluar(radar=radar(mm_h_area=0.0, lluvia_1h_mm=0.5, lluvia_3h_mm=4, lluvia_6h_mm=60))
+        r = fen.evaluar(radar=radar(mm_h_area=0.0, lluvia_1h_mm=0.5, lluvia_3h_mm=4, lluvia_6h_mm=130))
         self.assertEqual(r["fenomenos"]["lluvia"]["grado"], 0)
         self.assertIn("anegamientos", r["resumen"])
 
     def test_si_sigue_lloviendo_es_posible_severa(self):
-        r = fen.evaluar(radar=radar(mm_h_area=6.0, lluvia_1h_mm=8, lluvia_3h_mm=40, lluvia_6h_mm=60))
+        r = fen.evaluar(radar=radar(mm_h_area=6.0, lluvia_1h_mm=8, lluvia_3h_mm=40, lluvia_6h_mm=130))
         self.assertEqual(r["fenomenos"]["lluvia"]["categoria"], "posible severa")
 
 
