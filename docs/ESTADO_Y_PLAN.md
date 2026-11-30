@@ -9,6 +9,28 @@ Leer junto con `CLAUDE.md` (reglas fijas del repo).
 - Claude genera, arregla, prueba y sube los cambios (rama + pull request + merge).
 - El VPS se actualiza solo desde main cada 10 min (código); servicios nuevos o cambios de sistema: darle el comando a Lucas.
 
+## Bloque 4: validación con casos medidos (30/11/2026) — rama `analisis-recoleccion`
+- Herramientas (no van a main): `herramientas/comparar_casos_recoleccion.py` (corre en el VPS sobre el
+  recolector) y `herramientas/goes_casos_recoleccion.py` (corre en GitHub, resultado en
+  `herramientas/resultados/goes_casos.json`). Regla de Lucas: donde hay dato del SMN, manda el SMN.
+- Casos (radar de Resistencia, crudo SINARAME): Chaco 24/11 y Formosa 27/11. Lluvia del radar contra
+  la medida: 76-111 % lejos del radar (mediana ~85 %); Puerto Vilelas (14 km) 146 %; La Tigra no
+  coincide (17 contra 78 mm) y se descarta. Resistencia con el dato del SMN: 57 mm, radar 47.
+- **Lluvia severa: los cortes de producción quedan validados, sin cambios.** Máximos del radar en
+  1/3/6 h: Resistencia 16/24/30 (municipio: sin operativos grandes) y los demás sin impacto grave
+  quedan debajo de 30 mm en 1 h y 3 h; Formosa 51/105/113 (calles anegadas), General San Martín
+  47/69/77 y Capitán Solari 44/55/56 quedan arriba. Tope de 53 dBZ: ~5-8 % menos que con 55, sin
+  cambiar ningún caso de lado.
+- **Color no es fuerza:** Formosa (125 mm) tuvo 59-60 dBZ con topes de -57 °C y pocos rayos (lluvia
+  intensa); Chaco 24/11 tuvo topes de -77 a -83 °C y cientos de rayos (tormentas fuertes). Los dos
+  con rojo/violeta en el radar.
+- **Granizo sin cambios:** no hubo granizo confirmado en estos casos y en el norte la isoterma de
+  0 °C está más alta (el granizo se derrite más que en Bahía). Falta un caso confirmado.
+- Máscara del recolector (PR #127): tapaba el 10 % de la imagen (aire claro) con lluvia real; ahora
+  solo >= 25 dBZ.
+- El "enfriamiento de la nube" medido en un punto fijo da valores enormes (la nube que llega, no la
+  que crece): no se usa así; habría que medirlo siguiendo la celda.
+
 ## Seguimiento sin velocidades imposibles e inspección general (24/11/2026, madrugada)
 - **Velocidad de cada tormenta con flujo óptico** (`seguimiento_temporal.py`, `elegir_velocidad`).
   El centro de la tormenta se corre cuando cambia de forma; la velocidad ahora sale del flujo óptico
