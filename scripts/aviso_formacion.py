@@ -16,8 +16,8 @@ en goes19_state.json -> formacion_satelite) y:
    - 0: tope todavía sobre -10 °C (casi nunca llega a tormenta), o tope muy
      frío sin nada de precipitación en el radar (nube alta).
    - 1 vigilancia: nube que crece, sin confirmación.
-   - 2 probable: con eco débil en el radar (20-35 dBZ) o un rayo; o, cerca
-     del radar, tope de -20 a -25 °C con hielo.
+   - 2 probable: con eco débil en el radar (20-35 dBZ) o un rayo.
+     (30/11/2026: se sacó "probable solo por satélite": acertaba 24 %.)
    - 3 inminente: eco débil o rayo con el tope ya bajo -20 °C.
    Se guarda además un potencial con reglas graduales (estilo SATCAST:
    enfriamiento en 10 y 20 min, cruce de 0 °C, hielo, altura sobre el 0 °C,
@@ -264,18 +264,21 @@ def calificar(obj: dict, comp: dict, eco: dict, detecciones: int) -> dict[str, A
         limites.append("tope todavía sobre -10 °C: nube chica, casi nunca llega a tormenta")
     elif eco_debil or con_rayos:
         grado = 3 if tope <= TOPE_INMINENTE_C else 2
-    elif (dist <= RADAR_VE_BAJO_KM and tope <= TOPE_INMINENTE_C and tope > TOPE_FRIO_SIN_ECO_C
-          and "tope_con_hielo" in confirmaciones):
-        grado = 2
+    # 30/11/2026 (bloque 5): se sacó "probable" solo por satélite (tope de -20 a
+    # -25 °C con hielo cerca del radar). Medido con los registros del 20 al 30/11:
+    # acertó 24 % (50 de 210), casi lo mismo que una nube cualquiera (18 %).
+    # "Probable" con eco débil acertó 76 % (26 de 34). Sin eco ni rayos, ninguna
+    # señal del satélite (enfriamiento, hielo, tope) separó aciertos de falsas
+    # alarmas: queda en "vigilancia".
     else:
         grado = 1
     if (eco.get("clase") == "sin_eco" and tope is not None and tope <= TOPE_FRIO_SIN_ECO_C
             and dist <= RADAR_VE_BAJO_KM and not con_rayos and grado > 0):
         grado = 0
         limites.append("tope muy frío sin nada de precipitación en el radar: probable nube alta, no tormenta")
-    if comp.get("cape") is not None and comp["cape"] < 50.0 and grado > 1 and not (eco_debil or con_rayos):
-        grado = 1
-        limites.append("ambiente estable")
+    # (30/11/2026) La regla "ambiente estable -> vigilancia" solo frenaba el
+    # "probable solo por satélite", que ya no existe: con eco débil o rayos nunca
+    # se aplicaba. Se saca para no dejar código que no hace nada.
     if (obj.get("area_km2") or 0.0) > 3000.0 and (numero(obj.get("enfriamiento_10min_c")) or 0.0) < 6.0 and grado > 1:
         grado = 1
         limites.append("nube muy extensa que se enfría poco (probable frente)")
