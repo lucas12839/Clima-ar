@@ -103,3 +103,14 @@ def test_tormenta_entera_sobre_la_mascara_con_nube_de_tormenta(monkeypatch):
     assert not pr._apoyo_tormenta_real(actual, mascara)[220, 220]
     frio[190:250, 190:250] = -45.0
     assert pr._apoyo_tormenta_real(actual, mascara)[220, 220]
+
+
+def test_borde_de_tormenta_real_lejos_de_la_nube_fria_no_se_corta():
+    niv = np.zeros((512, 512), np.uint8)
+    dbz = np.full((512, 512), np.nan, np.float32)
+    niv[200:260, 200:220] = 5            # mancha larga (55 km)
+    dbz[200:260, 200:220] = 50.0
+    frio = np.full((512, 512), 8.0, np.float32)
+    frio[195:215, 195:225] = -30.0       # nube de tormenta solo en una punta
+    limpia, quitado, _ = pr.control_ecos_sin_nube(niv, dbz, frio=frio, rayos=np.zeros_like(niv, bool))
+    assert not quitado.any() and (limpia[200:260, 200:220] == 5).all()
