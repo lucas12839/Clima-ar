@@ -40,6 +40,10 @@ from PIL import Image
 RADIO_KM = 240.0
 CENTRO_EXCLUIDO_KM = 5.0
 PERSISTENCIA_TERRENO = 0.20
+# 30/11: en una semana muy lluviosa la regla del 20 % tapaba lluvia real (Capitán
+# Solari a 88 km quedó tapado con una celda de 69 dBZ encima). Por defecto solo
+# se usa la máscara propia del radar (eco fijo en el 65 % de 2 días).
+USAR_TERRENO = False
 MUESTRA_PERSISTENCIA = 300
 RADIO_PUNTO_KM = 3.0        # zona que representa a un pluviómetro
 RADIO_ZONA_KM = 10.0        # zona del lugar (para el máximo y la celda)
@@ -201,9 +205,11 @@ def mascara_radar(carpeta: Path, archivos: list[Path], forma):
             continue
         cuenta += np.nan_to_num(d, nan=-99.0) >= 20.0
         n += 1
-    if n >= 20:
-        m |= cuenta > PERSISTENCIA_TERRENO * n
-    return m, mpng.exists(), n
+    propia = float(m.mean())
+    terreno = cuenta > PERSISTENCIA_TERRENO * n if n >= 20 else np.zeros(forma, dtype=bool)
+    if USAR_TERRENO:
+        m |= terreno
+    return m, mpng.exists(), n, propia, float(terreno.mean())
 
 
 def analizar_caso(caso, destino: Path, cache: dict):
@@ -231,7 +237,8 @@ def analizar_caso(caso, destino: Path, cache: dict):
         return {"id": caso["id"], "error": "imágenes ilegibles (¿paleta distinta?)"}
     alto, ancho = d0.shape
     if "mascara" not in cache[radar]:
-        cache[radar]["mascara"], cache[radar]["con_png"], cache[radar]["n_muestra"] = mascara_radar(carpeta, todos, d0.shape)
+        (cache[radar]["mascara"], cache[radar]["con_png"], cache[radar]["n_muestra"],
+         cache[radar]["pct_propia"], cache[radar]["pct_terreno"]) = mascara_radar(carpeta, todos, d0.shape)
     fija = cache[radar]["mascara"]
     yy, xx = np.indices(d0.shape)
     cx, cy = (ancho - 1) / 2.0, (alto - 1) / 2.0
@@ -330,7 +337,10 @@ def main() -> int:
     a.add_argument("--destino", default="/var/lib/climaar-recoleccion")
     a.add_argument("--casos", default=None, help="JSON con casos (por defecto, los de adentro)")
     a.add_argument("--json", action="store_true", help="salida en JSON (una línea)")
+    a.add_argument("--con-terreno", action="store_true", help="usar también la regla del 20 %%")
     args = a.parse_args()
+    global USAR_TERRENO
+    USAR_TERRENO = bool(args.con_terreno)
     casos = json.loads(Path(args.casos).read_text(encoding="utf-8")) if args.casos else CASOS
     cache: dict = {}
     salida = [analizar_caso(c, Path(args.destino), cache) for c in casos]
@@ -342,7 +352,9 @@ def main() -> int:
         imprimir(r)
     for radar, c in cache.items():
         if "mascara" in c:
-            print(f"[{radar}] máscara propia: {'sí' if c['con_png'] else 'no'}; terreno calculado con {c['n_muestra']} imágenes")
+            print(f"[{radar}] máscara propia: {'sí' if c['con_png'] else 'no'} ({c['pct_propia'] * 100:.1f} % de la imagen); "
+                  f"la regla del 20 % taparía {c['pct_terreno'] * 100:.1f} % ({c['n_muestra']} imágenes)"
+                  f"{' [USADA]' if USAR_TERRENO else ' [no usada]'}")
     return 0
 
 
