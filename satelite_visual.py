@@ -66,7 +66,13 @@ def imagen_nubes(lat, lon, temp_c) -> bytes:
     base = np.where(valida, grilla, 30.0).astype(np.float32)
     grande = cv2.resize(base, (512 * ESCALA, 512 * ESCALA), interpolation=cv2.INTER_LINEAR)
     grande = cv2.GaussianBlur(grande, (0, 0), 1.0)
-    mascara = cv2.resize(valida.astype(np.uint8), grande.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
+    mascara = cv2.resize(valida.astype(np.uint8), grande.shape[::-1], interpolation=cv2.INTER_NEAREST)
+    # Mismas filas que el radar en el mapa (proyección del mapa web): así
+    # una nube y su eco caen en el mismo lugar (30/11/2026, bloque 10).
+    import radar_visual
+
+    grande = radar_visual.filas_mercator(grande)
+    mascara = radar_visual.filas_mercator(mascara, nearest=True) > 0
     grande[~mascara] = np.nan
     buf = io.BytesIO()
     # 64 colores alcanzan para la escala y la imagen pesa varias veces menos.
