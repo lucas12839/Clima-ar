@@ -55,11 +55,12 @@ RADARES = {
 }
 
 # Casos con mediciones en tierra (búsqueda del 30/11/2026). Hora argentina.
+# Donde hay dato del SMN, manda el SMN (decisión de Lucas, 30/11).
 # "mm" = lluvia medida en esa ventana; "tipo": lluvia_fuerte | sin_lluvia | severa.
 CASOS = [
     {"id": "resistencia-24-11", "radar": "RMA4", "lugar": "Resistencia", "lat": -27.4514, "lon": -58.9867,
-     "desde": "2026-11-23 20:00", "hasta": "2026-11-24 07:00", "mm": 20, "tipo": "lluvia_fuerte",
-     "fuente": "Policía del Chaco, hasta las 7 (el SMN/CEDEI informó 57 mm en el día)"},
+     "desde": "2026-11-23 09:00", "hasta": "2026-11-24 09:00", "mm": 57, "tipo": "lluvia_fuerte",
+     "fuente": "SMN y CEDEI Chaco (dato oficial; la policía informó 20 mm hasta las 7). Ventana de 9 a 9"},
     {"id": "cerrito-24-11", "radar": "RMA4", "lugar": "Isla del Cerrito", "lat": -27.2930, "lon": -58.6170,
      "desde": "2026-11-23 20:00", "hasta": "2026-11-24 07:00", "mm": 32, "tipo": "lluvia_fuerte",
      "fuente": "Policía del Chaco, hasta las 7"},

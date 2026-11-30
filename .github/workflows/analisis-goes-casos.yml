@@ -1,0 +1,46 @@
+name: Analisis GOES casos (solo rama analisis-recoleccion)
+
+# Bloque 4 (30/11/2026): nubes y rayos de GOES-19 en los casos medidos del
+# recolector. Solo corre en la rama analisis-recoleccion; no toca main.
+on:
+  push:
+    branches: [analisis-recoleccion]
+    paths:
+      - herramientas/goes_casos_recoleccion.py
+      - herramientas/comparar_casos_recoleccion.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: analisis-goes-casos
+  cancel-in-progress: true
+
+jobs:
+  goes:
+    if: github.ref == 'refs/heads/analisis-recoleccion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Nubes y rayos de cada caso
+        run: python herramientas/goes_casos_recoleccion.py
+      - name: Guardar resultado en la rama
+        run: |
+          git config user.name "climaar-bot"
+          git config user.email "climaar-bot@users.noreply.github.com"
+          git add herramientas/resultados/goes_casos.json
+          git commit -m "Resultado: nubes y rayos de GOES-19 en los casos medidos [skip ci]" || exit 0
+          git push origin HEAD:analisis-recoleccion
