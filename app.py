@@ -2818,6 +2818,35 @@ def _localidad_bahia() -> dict[str, Any]:
                 {"id": "bahia_blanca", "lat": LAT, "lon": LON})
 
 
+def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bool) -> Any:
+    """El cielo sale del código del modelo, pero el modelo no ve la lluvia real
+    (30/11/2026: la página decía "Lluvia" en Bahía con 0,0 mm y sin ecos). Si el
+    modelo dice lluvia o tormenta y el pluviómetro (fresco) marca 0 mm en la
+    última hora y el radar no ve lluvia sobre la localidad, no se muestra lluvia:
+    el cielo pasa a salir de la nubosidad. "Tormenta" solo queda si hay rayos o
+    lluvia en el radar."""
+    c = _num(codigo, 0)
+    if c is None or c < 51 or (71 <= c <= 77):
+        return codigo
+    final = read_json(DECISION_FILE) or {}
+    tipo = final.get("tipo_tiempo") if isinstance(final.get("tipo_tiempo"), dict) else {}
+    datos = (tipo.get("localidades") or {}).get(ident) if isinstance(tipo.get("localidades"), dict) else None
+    fen = (datos or {}).get("fenomenos") if isinstance((datos or {}).get("fenomenos"), dict) else {}
+
+    def grado(nombre):
+        f = fen.get(nombre)
+        return int(_num(f.get("grado"), 0) or 0) if isinstance(f, dict) else 0
+
+    radar_lluvia, rayos = grado("lluvia"), grado("electrica")
+    if c >= 95 and rayos == 0 and radar_lluvia == 0:
+        c = 61 if (lluvia_medida and (_num(lluvia_1h, 1) or 0) > 0) else None
+        if c is None:
+            return None
+    if c is not None and c < 95 and lluvia_medida and (_num(lluvia_1h, 1) or 0) <= 0 and radar_lluvia == 0:
+        return None
+    return c
+
+
 def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     """El tiempo ahora en una localidad (sin localidad: Bahía Blanca)."""
     from scripts import modelo_localidades as ml
@@ -2884,7 +2913,8 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     salida["sensacion_termica"] = None if "temperatura" in fuentes else modelo.get("sensacion_termica")
     salida["punto_rocio"] = modelo.get("punto_rocio")
     salida["nubosidad"] = modelo.get("nubosidad")
-    salida["codigo_tiempo"] = modelo.get("codigo_tiempo")
+    salida["codigo_tiempo"] = _cielo_controlado(modelo.get("codigo_tiempo"), ident,
+                                                salida.get("precipitacion"), "precipitacion" in fuentes)
     salida["fuentes"] = fuentes
     salida["fuente_modelo"] = fuente_modelo
     medidos = sorted(set(fuentes.values()))
