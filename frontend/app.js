@@ -166,10 +166,31 @@ const ICONO_FEN = {
 };
 const NIVEL_TXT = ["Sin tormentas", "Nivel 1 · Débil", "Nivel 2 · Moderado", "Nivel 3 · Fuerte", "Nivel 4 · Severo"];
 
+// Bloque 9 (30/11/2026): "¿se acerca algo?" siempre dice algo, haya o no tormenta.
+const FUENTES_TXT = { radar: "radar", "rayos": "rayos", "satélite": "satélite", estaciones: "estaciones" };
+function pintarPrediccion(loc, conCuenta) {
+  const caja = $("prediccion");
+  const p = (loc && loc.prediccion) || { estado: "sin_datos", texto: "La predicción no se actualizó en los últimos minutos" };
+  // Si ya está la cuenta regresiva de la tormenta, no se repite otra hora.
+  let texto = p.texto || "";
+  if (conCuenta && /^tormenta/.test(p.estado || "")) texto = texto.replace(/ llega en ~\d+ min,?/, " acercándose");
+  const extra = [];
+  const min = num(p.minutos);
+  if (!conCuenta && min !== null && (p.estado === "tormenta" || p.estado === "lluvia")) {
+    const hora = horaLocal(new Date(Date.now() + min * 60000).toISOString());
+    extra.push(`cerca de las ${hora}` + (num(p.margen_min) ? ` (± ${fmt(p.margen_min)} min)` : ""));
+  }
+  if (p.confirmada && Array.isArray(p.fuentes)) extra.push("confirmada por " + p.fuentes.map(f => FUENTES_TXT[f] || f).join(", "));
+  if (num(p.confianza_pct) !== null) extra.push(`acierta ${fmt(p.confianza_pct)} % de las veces`);
+  caja.dataset.e = p.estado || "sin_datos";
+  caja.innerHTML = esc(texto) + (extra.length ? `<small>${esc(extra.join(" · "))}</small>` : "");
+}
+
 function pintarTormenta() {
   const loc = localidadActual();
   const nivel = $("nivelGeneral");
   $("focoNombre").textContent = loc ? loc.nombre : "—";
+  pintarPrediccion(loc, loc && loc.con_datos && (num(loc.minutos_hasta_llegada) !== null || loc.sobre_la_localidad));
   if (!loc || !loc.con_datos) {
     nivel.dataset.n = "0"; nivel.textContent = "Sin datos"; $("foco").dataset.n = "0";
     $("resumenLocal").textContent = "Todavía no hay análisis para esta localidad.";

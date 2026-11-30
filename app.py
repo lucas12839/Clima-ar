@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import math
 import sys
 import os
@@ -90,6 +91,9 @@ FORMACION_FILE = IA_DIR / "formacion_tormentas.json"
 # medidos con verificación estricta; y solo si el cálculo tiene 25 min o menos.
 FORMACION_TEXTOS = {2: "Posible tormenta formándose", 3: "Se está formando una tormenta"}
 FORMACION_MAX_MIN = 25.0
+# Bloque 9 (30/11/2026): la frase "¿se acerca algo?" de cada localidad.
+PREDICCION_LOCALIDAD_FILE = IA_DIR / "prediccion_localidad.json"
+PREDICCION_LOCALIDAD_MAX_MIN = 25.0
 STORM_FILE = IA_DIR / "inteligencia_tormenta.json"
 METEO_FILE = IA_DIR / "estado_meteorologico.json"
 PREDICTION_FILE = (
@@ -2966,9 +2970,38 @@ def _formacion_por_localidad() -> dict[str, dict[str, Any]]:
     return salida
 
 
+def _prediccion_por_localidad() -> dict[str, dict[str, Any]]:
+    """Frase "¿se acerca algo?" de cada localidad (siempre dice algo). Los minutos
+    se calculan ahora con la hora de llegada guardada, no los del ciclo."""
+    from scripts.estaciones.frescura import edad_min, parse_utc
+
+    datos = read_json(PREDICCION_LOCALIDAD_FILE) or {}
+    edad = edad_min(datos.get("generado_utc"))
+    if edad is None or edad > PREDICCION_LOCALIDAD_MAX_MIN:
+        return {}
+    ahora = datetime.now(timezone.utc)
+    salida = {}
+    for lid, v in (datos.get("localidades") or {}).items():
+        if not isinstance(v, dict) or not v.get("texto"):
+            continue
+        item = {k: v.get(k) for k in ("estado", "texto", "desde", "margen_min", "confianza_pct", "confirmada")}
+        item["fuentes"] = v.get("fuentes") if isinstance(v.get("fuentes"), list) else None
+        llegada = parse_utc(v.get("llegada_utc"))
+        item["minutos"] = (
+            round(max(0.0, (llegada - ahora).total_seconds() / 60.0), 1) if llegada else None
+        )
+        if item["minutos"] is not None and v.get("estado") in ("tormenta", "lluvia"):
+            # La frase guardada tiene los minutos del ciclo: se rehace con los de ahora.
+            redondo = int(max(5, 5 * round(item["minutos"] / 5.0)))
+            item["texto"] = re.sub(r"~\d+ min", f"~{redondo} min", item["texto"])
+        salida[lid] = item
+    return salida
+
+
 def _localidades_resumen() -> list[dict[str, Any]]:
     config = read_json(LOCALIDADES_FILE) or {}
     formacion = _formacion_por_localidad()
+    prediccion = _prediccion_por_localidad()
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo")
     tipo = tipo if isinstance(tipo, dict) else {}
@@ -2997,6 +3030,10 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             "radio_km": loc.get("radio_km"),
             "con_datos": bool(datos),
             "formacion": formacion.get(loc["id"]),
+            "prediccion": prediccion.get(loc["id"]) or {
+                "estado": "sin_datos",
+                "texto": "La predicción no se actualizó en los últimos minutos",
+            },
             "nivel": calif.get("grado"),
             "etiqueta": calif.get("etiqueta"),
             "resumen_ahora": datos.get("resumen_ahora"),

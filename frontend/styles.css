@@ -277,6 +277,13 @@ main { max-width: 760px; margin: 0 auto; padding: 14px max(4vw, 12px) 8px; }
 .cuenta-min span { font-size: 13px; color: var(--suave); }
 .cuenta-txt { font-size: 15px; }
 .cuenta-txt strong { font-size: 17px; }
+/* Bloque 9: "¿se acerca algo?", siempre a la vista. */
+.prediccion { display: flex; flex-direction: column; gap: 2px; border-left: 4px solid var(--n0); background: #1b2e4a; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; font: 600 16px/1.35 "Red Hat Text", sans-serif; }
+.prediccion small { font: 500 13px/1.35 "Red Hat Text", sans-serif; color: var(--suave); }
+.prediccion[data-e="lluvia"], .prediccion[data-e="encima_lluvia"] { border-left-color: var(--n1); }
+.prediccion[data-e="tormenta_sin_confirmar"] { border-left-color: var(--n2); }
+.prediccion[data-e="tormenta"], .prediccion[data-e="tormenta_llegando"], .prediccion[data-e="encima_tormenta"] { border-left-color: var(--n3); }
+.prediccion[data-e="nada"] { border-left-color: var(--acento); }
 .al-llegar { color: var(--suave); font-size: 14px; }
 
 .fen-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
