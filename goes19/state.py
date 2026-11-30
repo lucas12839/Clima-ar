@@ -648,7 +648,8 @@ RAYOS_MAPA_MAX = 4000
 
 def guardar_rayos_mapa(nuevos: list, ahora: datetime | None = None, destino: Path | None = None) -> None:
     """Rayos de la última hora con su hora, para el mapa de la app (vista
-    Meteorólogos). Solo lo escribe este programa; nadie de la estructura lo lee.
+    Meteorólogos). Solo lo escribe este programa. Lo leen el mapa y, desde el 30/11/2026, el
+    procesador del radar (un eco con rayos cerca nunca se descarta).
     Formato compacto: [lat, lon, segundos UTC]."""
     destino = destino or RAYOS_MAPA_FILE
     ahora = ahora or datetime.now(timezone.utc)
