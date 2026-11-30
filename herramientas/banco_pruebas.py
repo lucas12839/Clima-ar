@@ -233,6 +233,7 @@ def correr_caso(codigo: str, caso: dict, trabajo: str, goes: str | None = None) 
             errores.append({"frame": path.stem, "error": fallo})
             continue
         res = json.loads((copia / "data/radar/resultado_procesamiento.json").read_text(encoding="utf-8"))
+        mapa = _lo_que_tapa_el_mapa(copia, path)
         est = json.loads((copia / "data/radar/seguimiento/estado.json").read_text(encoding="utf-8"))
         celdas = []
         for n in res.get("nucleos") or []:
@@ -249,10 +250,45 @@ def correr_caso(codigo: str, caso: dict, trabajo: str, goes: str | None = None) 
             tracks.append({"id": t.get("track_id"), "x": t.get("x"), "y": t.get("y"),
                            "vx": t.get("velocidad_x_pixeles_min"), "vy": t.get("velocidad_y_pixeles_min"),
                            "intensidad": t.get("intensidad")})
-        registros.append({"frame": path.stem, "celdas": celdas, "tracks": tracks})
+        registros.append({"frame": path.stem, "celdas": celdas, "tracks": tracks, "mapa": mapa})
     shutil.rmtree(copia, ignore_errors=True)
     return {"caso": caso["nombre"], "frames": len(frames), "registros": registros, "errores": errores,
             "con_satelite": con_satelite}
+
+
+def _lo_que_tapa_el_mapa(copia: Path, png: Path) -> dict | None:
+    """Píxeles de 35 dBZ o más que el mapa de la gente no muestra, con su lugar.
+
+    Si la versión guarda lo que descarta (data/radar/ecos_descartados.json) se
+    usa eso; si no, la máscara fija de antes (config/clutter_rma10.png)."""
+    import numpy as np
+    from PIL import Image
+    try:
+        sys.path.insert(0, str(copia))
+        with Image.open(png) as im:
+            im.load()
+            idx = np.asarray(im, dtype=np.int16)
+            tr = im.info.get("transparency")
+        dbz = -15 + (np.clip(idx, 64, 207) - 64) / 143 * 90.0
+        fuerte = (idx >= 64) & (idx != tr) & (dbz >= 35)
+        tapa = None
+        desc = copia / "data/radar/ecos_descartados.json"
+        if desc.exists():
+            import base64
+            import zlib
+            texto = (json.loads(desc.read_text(encoding="utf-8")).get("frames") or {}).get(png.stem)
+            if texto:
+                bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(texto)), np.uint8))
+                tapa = bits[:PX * PX].reshape(PX, PX).astype(bool)
+        if tapa is None:
+            with Image.open(copia / "config/clutter_rma10.png") as m:
+                tapa = np.asarray(m.convert("L")) > 127
+        ys, xs = np.nonzero(fuerte & tapa)
+        ys2, xs2 = np.nonzero(fuerte & ~tapa)
+        return {"tapados": [pixel_a_latlon(x, y) for y, x in zip(ys[::2], xs[::2])],
+                "visibles": [pixel_a_latlon(x, y) for y, x in zip(ys2[::4], xs2[::4])]}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def correr_version(codigo: Path, casos: list[dict], procesos: int, goes: str | None = None) -> dict[str, dict]:
@@ -296,6 +332,19 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
                 cuenta_fuertes[e] += 1
                 hubo = hubo or e == "falso"
         frames_con_falsa_fuerte += hubo
+    # 1b. El mapa de la gente: ecos de 35 dBZ o más tapados junto a tormentas
+    # reales (no debería haber) y visibles junto a ecos falsos (tampoco).
+    tapados_reales = visibles_falsos = 0
+    for r in regs:
+        sat = satelite.get(r["frame"]) or []
+        m = r.get("mapa") or {}
+        reales = [(t["lat"], t["lon"]) for t in sat if t["etiqueta"] == "real"]
+        falsos = [(t["lat"], t["lon"]) for t in sat if t["etiqueta"] == "falso"]
+        tapados_reales += 2 * sum(1 for p in m.get("tapados") or []
+                                  if any(dist_km(p, q) <= UNION_KM for q in reales))
+        visibles_falsos += 4 * sum(1 for p in m.get("visibles") or []
+                                   if any(dist_km(p, q) <= UNION_KM for q in falsos)
+                                   and not any(dist_km(p, q) <= UNION_KM for q in reales))
     # 2. Detección: tormentas reales guardadas (>= 40 dBZ) con una celda de
     # esta versión a 12 km o menos en la misma imagen.
     reales = detectadas = 0
@@ -367,6 +416,8 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
         "frames_corridos": len(regs), "errores": len(corrida["errores"]),
         "celdas": dict(cuenta), "celdas_fuertes": dict(cuenta_fuertes),
         "frames_con_falsa_fuerte": frames_con_falsa_fuerte,
+        "mapa_eco_real_tapado_px": tapados_reales,
+        "mapa_eco_falso_visible_px": visibles_falsos,
         "reales": reales, "reales_detectadas": detectadas,
         "deteccion_pct": round(100.0 * detectadas / reales, 1) if reales else None,
         "error_posicion_km": {str(h): {"mediana": mediana(v), "muestras": len(v)} for h, v in errores.items()},
@@ -391,6 +442,8 @@ def totales(medidas: list[dict]) -> dict:
         "celdas_fuertes_falsas": fuertes_falsas,
         "celdas_reales": suma("celdas", "real"),
         "frames_con_falsa_fuerte": sum(m["frames_con_falsa_fuerte"] for m in medidas),
+        "mapa_eco_real_tapado_px": sum(m["mapa_eco_real_tapado_px"] for m in medidas),
+        "mapa_eco_falso_visible_px": sum(m["mapa_eco_falso_visible_px"] for m in medidas),
         "llegadas": sum(m["llegadas"] for m in medidas),
         "llegadas_avisadas": sum(m["llegadas_avisadas"] for m in medidas),
     }
@@ -424,6 +477,8 @@ def informe(nueva: dict, vieja: dict | None) -> str:
             ("celdas fuertes falsas", ("celdas_fuertes", "falso"), "bajo"),
             ("imágenes con alguna fuerte falsa", "frames_con_falsa_fuerte", "bajo"),
             ("celdas reales", ("celdas", "real"), "alto"),
+            ("mapa: píxeles de eco real tapados", "mapa_eco_real_tapado_px", "bajo"),
+            ("mapa: píxeles de eco falso visibles", "mapa_eco_falso_visible_px", "bajo"),
             ("error de posición a 10 min (km)", ("error_posicion_km", "10", "mediana"), "bajo"),
             ("error de posición a 30 min (km)", ("error_posicion_km", "30", "mediana"), "bajo"),
             ("llegadas avisadas", "llegadas_avisadas", "alto"),
@@ -445,6 +500,8 @@ def informe(nueva: dict, vieja: dict | None) -> str:
                              ("celdas falsas", "celdas_falsas", "bajo"),
                              ("celdas fuertes falsas", "celdas_fuertes_falsas", "bajo"),
                              ("imágenes con alguna fuerte falsa", "frames_con_falsa_fuerte", "bajo"),
+                             ("mapa: píxeles de eco real tapados", "mapa_eco_real_tapado_px", "bajo"),
+                             ("mapa: píxeles de eco falso visibles", "mapa_eco_falso_visible_px", "bajo"),
                              ("llegadas avisadas", "llegadas_avisadas", "alto")]:
         lineas.append(_fila(nombre, t.get(k), tv.get(k) if tv else None, mejor) if tv else _fila(nombre, t.get(k)))
     return "\n".join(lineas)
