@@ -1,0 +1,85 @@
+name: Prueba banco con satélite (temporal, bloque 1)
+
+# Temporal (30/11/2026). Baja el canal 13 y los rayos de GOES-19 de los casos
+# del banco de pruebas y corre el banco con satélite: esta rama contra main.
+# Deja el resultado en docs/banco/ de esta misma rama. Se borra al terminar.
+
+on:
+  push:
+    branches: [prueba-banco-satelite]
+    paths: [".github/workflows/prueba-banco-satelite.yml", "herramientas/banco_pruebas*", "scripts/procesador_radar.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prueba-banco-satelite
+  cancel-in-progress: true
+
+jobs:
+  goes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        dia: ["20261120 15-21", "20261121 00-08", "20261123 00-08", "20261124 00-08", "20261125 04-09",
+              "20261126 01-09", "20261127 16-22", "20261128 13-22", "20261130 00-11"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+      - run: pip install --retries 5 -r requirements.txt
+      - name: Bajar GOES-19
+        run: |
+          set -euo pipefail
+          read DIA HORAS <<< "${{ matrix.dia }}"
+          python herramientas/historial_goes.py "$DIA" /tmp/goes "$HORAS"
+          echo "DIA=$DIA" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: goes-${{ env.DIA }}
+          path: /tmp/goes
+          retention-days: 2
+
+  banco:
+    needs: goes
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+      - run: pip install --retries 5 -r requirements.txt
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: goes-*
+          path: /tmp/goes
+          merge-multiple: true
+      - name: Banco de pruebas con satélite (esta rama contra main)
+        run: |
+          set -uo pipefail
+          ls -la /tmp/goes
+          git fetch --depth=1 origin main
+          python herramientas/banco_pruebas.py --contra origin/main --goes /tmp/goes --procesos 4 \
+            --salida docs/banco/resultado_bloque1.json | tee docs/banco/resultado_bloque1.txt
+      - name: Guardar el resultado en esta rama
+        run: |
+          set -euo pipefail
+          git config user.name "climaar-bot"
+          git config user.email "bot@climaar.local"
+          git add docs/banco
+          git commit -m "banco: resultado con satélite" || exit 0
+          for i in 1 2 3; do git pull --rebase origin prueba-banco-satelite && git push origin HEAD:prueba-banco-satelite && exit 0; sleep 5; done
+          exit 1
