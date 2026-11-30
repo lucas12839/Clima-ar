@@ -14,6 +14,11 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 def _copia(tmp_path):
+    from conftest import ciclo_a_medias
+
+    motivo = ciclo_a_medias()
+    if motivo:
+        pytest.skip(motivo)
     for sub in ("data/radar", "data/ia", "data/goes19", "data/meteorologia", "data/sazb", "config"):
         origen = RAIZ / sub
         if origen.exists():

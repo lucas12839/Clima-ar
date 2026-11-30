@@ -300,6 +300,11 @@ def test_restos_no_vuelven_a_guardarse():
 
 def test_salud_detecta_resultado_que_no_se_actualizo_y_guarda_desde_cuando(tmp_path, monkeypatch):
     """Re-auditoría 23/11/2026: un paso en paralelo que falla deja su archivo viejo."""
+    from conftest import ciclo_a_medias
+
+    motivo = ciclo_a_medias()
+    if motivo:
+        pytest.skip(motivo)
     import json as _json
     import shutil as _sh
     import salud_cadena as sc

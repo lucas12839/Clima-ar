@@ -59,7 +59,7 @@ jobs:
 
   banco:
     needs: goes
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
