@@ -91,3 +91,15 @@ def test_descartados_ida_y_vuelta(tmp_path):
     pr.guardar_descartados(m, ruta_actual=tmp_path / "20261126080000.png", path=destino)
     assert pr.leer_descartados("20261126041000", path=destino) is None
     assert json.loads(destino.read_text())["forma"] == [512, 512]
+
+
+def test_tormenta_entera_sobre_la_mascara_con_nube_de_tormenta(monkeypatch):
+    actual = np.zeros((512, 512), np.uint8)
+    mascara = np.zeros((512, 512), bool)
+    mascara[200:240, 200:240] = True
+    actual[210:230, 210:230] = 5           # toda adentro de la máscara: sin apoyo afuera
+    frio = np.full((512, 512), 10.0, np.float32)
+    monkeypatch.setattr(pr, "_tope_mas_frio_cerca", lambda *a, **k: frio)
+    assert not pr._apoyo_tormenta_real(actual, mascara)[220, 220]
+    frio[190:250, 190:250] = -45.0
+    assert pr._apoyo_tormenta_real(actual, mascara)[220, 220]
