@@ -38,6 +38,13 @@ resultado() {  # resultado detalle commit
 }
 
 cd "$DEST" || { echo "No existe $DEST"; exit 1; }
+
+# 30/11/2026: un "sudo git ..." a mano deja archivos de .git a nombre de root y
+# después git (que corre como el usuario de la copia) no puede escribir: el VPS
+# dejaba de actualizarse. Este programa corre como root: devuelve .git a su dueño.
+if [ "$(id -u)" = "0" ]; then
+  chown -R "$USUARIO" "$DEST/.git" 2>/dev/null || true
+fi
 antes="$(como git rev-parse HEAD 2>/dev/null || echo ninguno)"
 
 # Último commit de main que dejó este mismo programa (para no necesitar la
