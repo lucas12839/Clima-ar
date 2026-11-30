@@ -17,7 +17,10 @@ LATS = [round(-41.0 + 0.5 * i, 2) for i in range(10)]      # -41 a -36.5
 LONS = [round(-65.0 + 0.5 * i, 2) for i in range(12)]      # -65 a -59.5
 VARS = "cape,convective_inhibition,lifted_index"
 URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
-SALIDA = Path(__file__).resolve().parent / "resultados" / "ambiente_historico.json"
+# El ECMWF de Open-Meteo no trae inhibición ni índice de elevación (vienen vacíos,
+# también en producción). El GFS sí: se baja aparte para medir si sirve.
+MODELO = sys.argv[3] if len(sys.argv) > 3 else "ecmwf_ifs025"
+SALIDA = Path(__file__).resolve().parent / "resultados" / f"ambiente_historico_{MODELO}.json"
 
 puntos = [(la, lo) for la in LATS for lo in LONS]
 salida = {"desde": DESDE, "hasta": HASTA, "variables": VARS.split(","), "puntos": []}
@@ -25,7 +28,7 @@ for i in range(0, len(puntos), 20):
     grupo = puntos[i:i + 20]
     q = urllib.parse.urlencode({"latitude": ",".join(str(p[0]) for p in grupo),
                                 "longitude": ",".join(str(p[1]) for p in grupo),
-                                "hourly": VARS, "models": "ecmwf_ifs025", "start_date": DESDE,
+                                "hourly": VARS, "models": MODELO, "start_date": DESDE,
                                 "end_date": HASTA, "timezone": "UTC"})
     for intento in range(4):
         try:

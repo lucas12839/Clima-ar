@@ -37,7 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Ambiente del modelo europeo (bloque 5)
-        run: python herramientas/ambiente_historico.py 2026-11-20 2026-11-30
+        run: python herramientas/ambiente_historico.py 2026-11-20 2026-11-30 gfs_seamless
       - name: Nubes y rayos de cada caso
         if: ${{ hashFiles('herramientas/resultados/goes_casos.json') == '' }}
         run: python herramientas/goes_casos_recoleccion.py
