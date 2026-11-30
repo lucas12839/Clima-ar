@@ -649,10 +649,26 @@ function dibujarLocalidades(capa, lista) {
   });
 }
 
+// Baja una imagen y avisa cuando ya está (o si falló o tardó demasiado).
+function precargar(url, ms = 45000) {
+  return new Promise(ok => {
+    const img = new Image();
+    const t = setTimeout(() => ok(false), ms);
+    img.onload = () => { clearTimeout(t); ok(true); };
+    img.onerror = () => { clearTimeout(t); ok(false); };
+    img.src = url;
+  });
+}
+
 // Animación de imágenes con botón "Último" para volver al instante más nuevo
 // sin esperar a que termine la vuelta.
+// 30/11/2026: antes la animación arrancaba sin esperar las imágenes y cambiaba
+// de cuadro cada 0,7 s; si una imagen tardaba más (el satélite se arma en el
+// servidor, el celular baja lento) el mapa quedaba vacío. Ahora se bajan
+// primero (de a 3), se muestra el avance y se anima solo con las que llegaron.
 function crearAnimador({ boton, botonUltimo, textoBoton, cargar, poner, rotulo, alVolver }) {
   let reloj = null;
+  let cargando = false;
   const volver = () => {
     if (reloj) clearInterval(reloj);
     reloj = null;
@@ -661,11 +677,25 @@ function crearAnimador({ boton, botonUltimo, textoBoton, cargar, poner, rotulo, 
   };
   boton.addEventListener("click", async () => {
     if (reloj) { volver(); return; }
+    if (cargando) return;
+    cargando = true;
     boton.textContent = "Cargando…";
     try {
-      const frames = await cargar();
-      if (!frames.length) throw new Error("sin imágenes");
-      frames.forEach(f => { const i = new Image(); i.src = f.url; });
+      const todos = await cargar();
+      if (!todos.length) throw new Error("sin imágenes");
+      const listos = new Array(todos.length).fill(false);
+      let hechas = 0, sig = 0;
+      const trabajar = async () => {
+        while (sig < todos.length) {
+          const k = sig++;
+          listos[k] = await precargar(todos[k].url);
+          hechas++;
+          boton.textContent = `Cargando ${hechas}/${todos.length}`;
+        }
+      };
+      await Promise.all([trabajar(), trabajar(), trabajar()]);
+      const frames = todos.filter((_, k) => listos[k]);
+      if (frames.length < 2) throw new Error("sin imágenes");
       let i = 0;
       boton.textContent = "Pausa";
       reloj = setInterval(() => {
@@ -676,6 +706,8 @@ function crearAnimador({ boton, botonUltimo, textoBoton, cargar, poner, rotulo, 
     } catch (e) {
       boton.textContent = textoBoton;
       rotulo("No se pudo cargar la animación.");
+    } finally {
+      cargando = false;
     }
   });
   botonUltimo.addEventListener("click", volver);
