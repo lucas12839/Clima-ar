@@ -25,6 +25,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PERSISTENCIA_MINIMA = 0.65
+# 30/11/2026: solo cuenta como eco fijo lo que tiene 25 dBZ o más. Antes contaba
+# cualquier eco y el aire claro de verano (insectos, humedad: menos de 20 dBZ)
+# tapaba el 10 % de la imagen de Resistencia, con lluvia real adentro.
+ECO_FIJO_DBZ = 25.0
+ANCLAS_PALETA = {64: (57, 113, 163), 104: (77, 225, 51), 167: (203, 0, 27), 207: (255, 255, 255)}
 MIN_IMAGENES = 144          # 1 día cada 10 min
 MAX_IMAGENES = 288          # 2 días
 RADIO_TOLERANCIA_PX = 2
@@ -48,8 +53,25 @@ def hace_falta(carpeta: Path, ahora: datetime) -> bool:
     return (ahora - hecha).total_seconds() / 3600.0 >= REHACER_CADA_H
 
 
+def _eco(img):
+    """Píxeles con eco que cuenta: >= 25 dBZ con la paleta de SINARAME; si la
+    paleta no es la conocida, cualquier píxel no transparente (como antes)."""
+    import numpy as np
+
+    pal = img.getpalette() if img.mode == "P" else None
+    if pal and all(tuple(pal[k * 3:k * 3 + 3]) == rgb for k, rgb in ANCLAS_PALETA.items()):
+        idx = np.asarray(img)
+        dbz = -15.0 + (idx.astype(np.float32) - 64.0) / 143.0 * 90.0
+        eco = dbz >= ECO_FIJO_DBZ
+        transp = img.info.get("transparency")
+        if isinstance(transp, int):
+            eco &= idx != transp
+        return eco
+    return np.asarray(img.convert("RGBA"))[..., 3] > 0
+
+
 def construir(archivos: list[Path]):
-    """(máscara bool, imágenes usadas, tamaño) con el eco presente en >= 65 %."""
+    """(máscara bool, imágenes usadas, tamaño) con eco >= 25 dBZ presente en >= 65 %."""
     import numpy as np
     from PIL import Image
     from scipy import ndimage
@@ -62,15 +84,14 @@ def construir(archivos: list[Path]):
     for ruta in archivos:
         try:
             with Image.open(ruta) as img:
-                rgba = np.asarray(img.convert("RGBA"))
+                eco = _eco(img)
         except Exception:
             continue  # imagen dañada: se saltea
         if tam is None:
-            tam = rgba.shape[:2]
+            tam = eco.shape[:2]
             soporte = np.zeros(tam, dtype=np.uint16)
-        if rgba.shape[:2] != tam:
+        if eco.shape[:2] != tam:
             continue
-        eco = rgba[..., 3] > 0
         soporte += ndimage.binary_dilation(eco, structure=disco).astype(np.uint16)
         usadas += 1
     if usadas == 0:
