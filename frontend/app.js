@@ -57,7 +57,8 @@ function cielo(codigo, nubes, lluvia) {
     if (c >= 95) return ["Tormenta", "tormenta"];
     if (c >= 80) return ["Chaparrones", "lluvia"];
     if (c >= 71 && c <= 77) return ["Nieve", "lluvia"];
-    if (c >= 51) return ["Lluvia", "lluvia"];
+    if (c >= 61) return ["Lluvia", "lluvia"];
+    if (c >= 51) return ["Llovizna", "lluvia"];
     if (c >= 45) return ["Niebla", "nublado"];
     if (c === 3) return ["Nublado", "nublado"];
     if (c === 2) return ["Parcialmente nublado", "parcial"];
