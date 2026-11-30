@@ -16,8 +16,8 @@ en goes19_state.json -> formacion_satelite) y:
    - 0: tope todavía sobre -10 °C (casi nunca llega a tormenta), o tope muy
      frío sin nada de precipitación en el radar (nube alta).
    - 1 vigilancia: nube que crece, sin confirmación.
-   - 2 probable: con eco débil en el radar (20-35 dBZ) o un rayo; o, cerca
-     del radar, tope de -20 a -25 °C con hielo.
+   - 2 probable: con eco débil en el radar (20-35 dBZ) o un rayo.
+     (30/11/2026: se sacó "probable solo por satélite": acertaba 24 %.)
    - 3 inminente: eco débil o rayo con el tope ya bajo -20 °C.
    Se guarda además un potencial con reglas graduales (estilo SATCAST:
    enfriamiento en 10 y 20 min, cruce de 0 °C, hielo, altura sobre el 0 °C,
@@ -75,7 +75,7 @@ MARGEN_NUCLEO_KM = 5.0
 UNION_SEGUIMIENTO_KM = 20.0
 ESPERA_ECO_MIN = 60.0
 CRECE_RADIO_KM_MIN = 0.5      # cuánto se agranda la zona de búsqueda mientras se espera el eco
-RADIO_ESPERA_MAX_KM = 30.0
+RADIO_ESPERA_MAX_KM = 15.0   # 30/11/2026: antes 30 km (contaba ecos de otras nubes como acierto)
 SEGUIMIENTO_VIEJO_MIN = 90.0
 VERIFICAR_HASTA_KM = 200.0
 YA_ESTABA_KM = 12.0
@@ -94,6 +94,14 @@ HISTORIA_MAX = 8
 PESOS = {"enfriamiento": 0.30, "persistencia": 0.15, "tope": 0.10, "hielo": 0.15,
          "sobre_0c": 0.10, "vapor_ir": 0.05, "ambiente": 0.15}
 NOMBRES = {0: "sin_aviso", 1: "vigilancia", 2: "probable", 3: "inminente"}
+CAPE_INMINENTE = 500.0
+AVISO_CERCA_KM = 15.0        # 30/11/2026: antes 25 km
+# Aviso temprano (EN PARALELO, no se muestra): solo satélite, nube que se enfría
+# 10 °C o más en 20 min con CAPE >= 1000. Verificación estricta 30/11: 42 %
+# (20/48) con 32 min de ventaja, contra 8 % de una nube cualquiera. Pocos casos
+# y todos del 26 al 30/11: hay que confirmarlo con más días.
+TEMPRANO_ENFRIA_20MIN_C = 10.0
+TEMPRANO_CAPE = 1000.0
 
 
 def dist_km(lat1, lon1, lat2, lon2):
@@ -263,19 +271,29 @@ def calificar(obj: dict, comp: dict, eco: dict, detecciones: int) -> dict[str, A
         grado = 0
         limites.append("tope todavía sobre -10 °C: nube chica, casi nunca llega a tormenta")
     elif eco_debil or con_rayos:
-        grado = 3 if tope <= TOPE_INMINENTE_C else 2
-    elif (dist <= RADAR_VE_BAJO_KM and tope <= TOPE_INMINENTE_C and tope > TOPE_FRIO_SIN_ECO_C
-          and "tope_con_hielo" in confirmaciones):
-        grado = 2
+        # 30/11/2026 (bloque 5, verificación estricta con el radar guardado: eco de
+        # 35 dBZ en la MISMA nube, a 12 km, en 60 min): eco débil o rayos con
+        # CAPE >= 500 y tope bajo -20 °C acertó 76 % (55/72); sin esa energía, 40 %.
+        cape = numero(comp.get("cape"))
+        inestable = cape is not None and cape >= CAPE_INMINENTE
+        grado = 3 if (tope <= TOPE_INMINENTE_C and inestable) else 2
+        if tope <= TOPE_INMINENTE_C and not inestable:
+            limites.append("poca energía en el ambiente (CAPE < 500): probable, no inminente")
+    # 30/11/2026 (bloque 5): se sacó "probable" solo por satélite (tope de -20 a
+    # -25 °C con hielo cerca del radar). Medido con los registros del 20 al 30/11:
+    # acertó 24 % (50 de 210), casi lo mismo que una nube cualquiera (18 %).
+    # "Probable" con eco débil acertó 76 % (26 de 34). Sin eco ni rayos, ninguna
+    # señal del satélite (enfriamiento, hielo, tope) separó aciertos de falsas
+    # alarmas: queda en "vigilancia".
     else:
         grado = 1
     if (eco.get("clase") == "sin_eco" and tope is not None and tope <= TOPE_FRIO_SIN_ECO_C
             and dist <= RADAR_VE_BAJO_KM and not con_rayos and grado > 0):
         grado = 0
         limites.append("tope muy frío sin nada de precipitación en el radar: probable nube alta, no tormenta")
-    if comp.get("cape") is not None and comp["cape"] < 50.0 and grado > 1 and not (eco_debil or con_rayos):
-        grado = 1
-        limites.append("ambiente estable")
+    # (30/11/2026) La regla "ambiente estable -> vigilancia" solo frenaba el
+    # "probable solo por satélite", que ya no existe: con eco débil o rayos nunca
+    # se aplicaba. Se saca para no dejar código que no hace nada.
     if (obj.get("area_km2") or 0.0) > 3000.0 and (numero(obj.get("enfriamiento_10min_c")) or 0.0) < 6.0 and grado > 1:
         grado = 1
         limites.append("nube muy extensa que se enfría poco (probable frente)")
@@ -283,7 +301,11 @@ def calificar(obj: dict, comp: dict, eco: dict, detecciones: int) -> dict[str, A
         grado = 2
         limites.append("sin radar para controlar")
     confianza = sum(w for _, w in usados.values()) / sum(PESOS.values())
-    return {"potencial": round(pot, 3), "grado": grado, "nombre": NOMBRES[grado],
+    cape_t = numero(comp.get("cape"))
+    temprano = bool(grado <= 1 and not eco_debil and not con_rayos and tope is not None
+                    and tope <= TOPE_MINIMO_AVISO_C and cape_t is not None and cape_t >= TEMPRANO_CAPE
+                    and (numero(obj.get("enfriamiento_20min_c")) or 0.0) >= TEMPRANO_ENFRIA_20MIN_C)
+    return {"potencial": round(pot, 3), "grado": grado, "nombre": NOMBRES[grado], "temprano": temprano,
             "confirmaciones": confirmaciones, "limites": limites, "confianza": round(confianza, 2),
             "detecciones": detecciones, "aportes": {k: round(v, 3) for k, (v, _) in usados.items()}}
 
@@ -471,11 +493,11 @@ def calcular(goes: dict | None, radar: dict | None, frame: datetime, meteo: dict
             e = llegadas.get(tid)
             if e is None:
                 # Un seguimiento con aviso muy cerca también cuenta.
-                cerca = [x for x in todas if _d(x["latitud"], x["longitud"], n["latitud"], n["longitud"]) <= 25.0]
+                cerca = [x for x in todas if _d(x["latitud"], x["longitud"], n["latitud"], n["longitud"]) <= AVISO_CERCA_KM]
                 cerca += [{"id": t["id"], "grado_max": t.get("grado_max", 0),
                            "ventaja_min": _minutos(frame, parse_utc(t.get("primer_aviso_satelite_utc")))}
                           for t in activos if (t.get("grado_max") or 0) >= 1
-                          and _d(t["latitud"], t["longitud"], n["latitud"], n["longitud"]) <= 25.0]
+                          and _d(t["latitud"], t["longitud"], n["latitud"], n["longitud"]) <= AVISO_CERCA_KM]
                 cerca.sort(key=lambda x: -(x.get("grado_max") or 0))
                 e = cerca[0] if cerca else None
             con_aviso = e is not None and (e.get("grado_max") or 0) >= 1
@@ -561,6 +583,7 @@ def _historial(salida: dict, carpeta: Path = HISTORIAL) -> str:
             "id": o.get("seguimiento_id"), "tipo": o["tipo"], "lat": o["latitud"], "lon": o["longitud"],
             "area_km2": o["area_km2"], "tope_min_c": o.get("tope_min_c"),
             "enfr10": o.get("enfriamiento_10min_c"), "enfr20": o.get("enfriamiento_20min_c"),
+            "temprano": (o.get("calificacion") or {}).get("temprano"),
             "cruce_0c": o.get("cruce_0c"), "hielo": o.get("fraccion_hielo"),
             "altura_km": o.get("altura_tope_km"), "vapor_ir": o.get("vapor_menos_infrarrojo_c"),
             "rayos": (o.get("rayos") or {}).get("cantidad"), "eco": (o.get("eco_radar") or {}).get("clase"),
