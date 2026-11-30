@@ -40,7 +40,7 @@ NIVELES = {
     3: "MODERADO",
     4: "MODERADO",
     5: "FUERTE",
-    6: "MUY_FUERTE",
+    6: "INTENSO",
 }
 
 TEMPORAL_MAX_FRAMES = 3
@@ -83,6 +83,10 @@ def intensidad_radar(rgb):
     intensidad[(r > 170) & (g > 60) & (g < 180) & (b < 100) & (r > g + 25)] = 4
     intensidad[(r > 170) & (g < 90) & (b < 100) & (r > g + 70)] = 5
     intensidad[(r > 150) & (b > 80) & (g < 100) & (r > g + 50)] = 6
+    # Blanco = 68 dBZ o más (la parte más alta de la paleta RMA10). Antes no
+    # entraba en ninguna regla y quedaba como "sin eco": justo los núcleos
+    # más intensos (granizo) desaparecían de la escala (30/11/2026).
+    intensidad[(r > 235) & (g > 235) & (b > 235)] = 6
     return intensidad
 
 
@@ -687,7 +691,7 @@ def clasificacion_radar(nucleos):
         return "SIN_ECOS_OPERATIVOS"
     intensidad_max = max(n["intensidad"] for n in nucleos)
     if intensidad_max >= 6:
-        return "RADAR_MUY_FUERTE"
+        return "RADAR_INTENSO"
     if intensidad_max >= 5:
         return "RADAR_FUERTE"
     if intensidad_max >= 4:

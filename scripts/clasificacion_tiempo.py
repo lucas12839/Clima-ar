@@ -25,16 +25,19 @@ from typing import Any
 
 import indices_fenomenos as fen
 
+# Nombres que ve la gente (30/11/2026): solo Tormenta, Tormenta fuerte y
+# Tormenta severa ("Posible" mientras no esté confirmada). Las claves internas
+# no cambian (las leen el historial y las pruebas).
 TIPOS = (
     ("sin_precipitacion", "Sin precipitación"),
     ("llovizna", "Llovizna o lluvia muy débil"),
     ("lluvia_debil", "Lluvia débil"),
     ("lluvia_moderada", "Lluvia moderada"),
     ("lluvia_fuerte", "Lluvia fuerte"),
-    ("tormenta_debil", "Tormenta débil"),
-    ("tormenta_moderada", "Tormenta moderada"),
+    ("tormenta_debil", "Tormenta"),
+    ("tormenta_moderada", "Tormenta"),
     ("tormenta_fuerte", "Tormenta fuerte"),
-    ("tormenta_potencialmente_severa", "Tormenta potencialmente severa"),
+    ("tormenta_potencialmente_severa", "Posible tormenta severa"),
 )
 
 ECO_MIN_DBZ = 5.0
@@ -295,7 +298,7 @@ def clasificar(
         nombres = {"granizo": "granizo", "viento": "viento", "inundacion": "inundación"}
         detalle = ", ".join(nombres[a] for a in ("granizo", "viento", "inundacion") if a in calibradas)
         if max(ahora, llega) < 5 and calibradas == {"inundacion"}:
-            salida["etiqueta"] = "Lluvia persistente potencialmente severa (inundación)"
+            salida["etiqueta"] = "Lluvia persistente, posible severa (inundación)"
         else:
             salida["etiqueta"] = f"{salida['etiqueta']} ({detalle})"
     salida.update({
