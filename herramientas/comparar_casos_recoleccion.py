@@ -39,12 +39,6 @@ from PIL import Image
 
 RADIO_KM = 240.0
 CENTRO_EXCLUIDO_KM = 5.0
-PERSISTENCIA_TERRENO = 0.20
-# 30/11: en una semana muy lluviosa la regla del 20 % tapaba lluvia real (Capitán
-# Solari a 88 km quedó tapado con una celda de 69 dBZ encima). Por defecto solo
-# se usa la máscara propia del radar (eco fijo en el 65 % de 2 días).
-USAR_TERRENO = False
-MUESTRA_PERSISTENCIA = 300
 RADIO_PUNTO_KM = 3.0        # zona que representa a un pluviómetro
 RADIO_ZONA_KM = 10.0        # zona del lugar (para el máximo y la celda)
 TOPE_LLUVIA_DBZ = 55.0      # arriba de esto suele haber granizo: no suma más lluvia
@@ -185,17 +179,23 @@ def hora_archivo(p: Path) -> datetime:
     return datetime.strptime(p.stem, "%Y%m%d%H%M%S")
 
 
+ECO_FIJO_DBZ = 25.0      # el aire claro (insectos, humedad) queda por debajo
+MARGEN_SOBRE_FIJO_DB = 10.0
+MUESTRA_MEDIANA = 150
+
+
 def mascara_radar(carpeta: Path, archivos: list[Path], forma):
-    """Ecos fijos de ESTE radar: su máscara + lo que tiene eco en > 20 % de las imágenes."""
-    m = np.zeros(forma, dtype=bool)
-    mpng = carpeta / "mascara_ecos_fijos.png"
-    if mpng.exists():
-        with Image.open(mpng) as im:
-            mm = np.asarray(im.convert("L")) > 127
-        if mm.shape == forma:
-            m |= mm
-    paso = max(1, len(archivos) // MUESTRA_PERSISTENCIA)
-    cuenta, n = np.zeros(forma, dtype=np.uint16), 0
+    """Ecos fijos de ESTE radar, sin tapar lluvia que pasa por encima.
+
+    30/11: la máscara del recolector (cualquier eco en el 65 % de 2 días) tapaba
+    el 10 % de la imagen de Resistencia, incluido el aire claro de verano cerca
+    del radar, y con eso tapaba lluvia real. Ahora:
+      - eco fijo = la MEDIANA del lugar (en toda la semana) es >= 25 dBZ;
+      - sobre un eco fijo, lo que supere su valor de siempre en 10 dB o más es
+        lluvia de verdad y se usa (no se tapa).
+    Devuelve (nivel de eco fijo por píxel en dBZ o nan, ...)."""
+    paso = max(1, len(archivos) // MUESTRA_MEDIANA)
+    pila = []
     for p in archivos[::paso]:
         try:
             d = leer_dbz(p)
@@ -203,13 +203,26 @@ def mascara_radar(carpeta: Path, archivos: list[Path], forma):
             continue
         if d.shape != forma:
             continue
-        cuenta += np.nan_to_num(d, nan=-99.0) >= 20.0
-        n += 1
-    propia = float(m.mean())
-    terreno = cuenta > PERSISTENCIA_TERRENO * n if n >= 20 else np.zeros(forma, dtype=bool)
-    if USAR_TERRENO:
-        m |= terreno
-    return m, mpng.exists(), n, propia, float(terreno.mean())
+        pila.append(np.nan_to_num(d, nan=-20.0).astype(np.int8))
+    nivel = np.full(forma, np.nan, dtype=np.float32)
+    propia = 0.0
+    mpng = carpeta / "mascara_ecos_fijos.png"
+    if mpng.exists():
+        with Image.open(mpng) as im:
+            propia = float((np.asarray(im.convert("L")) > 127).mean())
+    if len(pila) >= 20:
+        arr = np.stack(pila)
+        k = arr.shape[0] // 2
+        med = np.partition(arr, k, axis=0)[k].astype(np.float32)
+        fijo = med >= ECO_FIJO_DBZ
+        nivel[fijo] = med[fijo]
+    return nivel, mpng.exists(), len(pila), propia, float(np.isfinite(nivel).mean())
+
+
+def quitar_fijos(d: np.ndarray, nivel: np.ndarray) -> np.ndarray:
+    tapar = np.isfinite(nivel) & ~(np.nan_to_num(d, nan=-99.0) >= nivel + MARGEN_SOBRE_FIJO_DB)
+    d[tapar] = np.nan
+    return d
 
 
 def analizar_caso(caso, destino: Path, cache: dict):
@@ -239,17 +252,17 @@ def analizar_caso(caso, destino: Path, cache: dict):
     if "mascara" not in cache[radar]:
         (cache[radar]["mascara"], cache[radar]["con_png"], cache[radar]["n_muestra"],
          cache[radar]["pct_propia"], cache[radar]["pct_terreno"]) = mascara_radar(carpeta, todos, d0.shape)
-    fija = cache[radar]["mascara"]
+    nivel = cache[radar]["mascara"]
     yy, xx = np.indices(d0.shape)
     cx, cy = (ancho - 1) / 2.0, (alto - 1) / 2.0
     kmpx = RADIO_KM / cx
-    fija = fija | (np.hypot(yy - cy, xx - cx) * kmpx <= CENTRO_EXCLUIDO_KM)
+    centro = np.hypot(yy - cy, xx - cx) * kmpx <= CENTRO_EXCLUIDO_KM
     px, py, dist = latlon_a_px(rlat, rlon, caso["lat"], caso["lon"], ancho, alto)
     if dist > RADIO_KM - 5:
         return {"id": caso["id"], "error": f"fuera del alcance de {radar} ({dist:.0f} km)"}
     dpx = np.hypot(yy - py, xx - px) * kmpx
     punto, zona = dpx <= RADIO_PUNTO_KM, dpx <= RADIO_ZONA_KM
-    fijo_en_punto = float(fija[punto].mean())
+    fijo_en_punto = float((np.isfinite(nivel) | centro)[punto].mean())
 
     mm, prev, n_ok, malos, cubierto = 0.0, None, 0, 0, 0.0
     max_punto, min45, min50, min55 = -99.0, 0.0, 0.0, 0.0
@@ -265,7 +278,8 @@ def analizar_caso(caso, destino: Path, cache: dict):
         if d.shape != d0.shape:
             malos += 1
             continue
-        d[fija] = np.nan
+        d = quitar_fijos(d, nivel)
+        d[centro] = np.nan
         if prev is not None and t > desde:
             dt = min((t - max(prev, desde)).total_seconds() / 60.0, MAX_HUECO_MIN)
             r = float(np.nanmean(np.where(punto, lluvia_mm_h(d), np.nan)))
@@ -329,7 +343,7 @@ def imprimir(r):
     if r["cobertura"] < 80:
         print("  OJO: faltan imágenes en la ventana: la lluvia del radar queda corta")
     if r["fijo_en_punto"] > 0.3:
-        print(f"  OJO: {int(r['fijo_en_punto'] * 100)} % del punto tapado por ecos fijos de este radar")
+        print(f"  ({int(r['fijo_en_punto'] * 100)} % del punto con eco fijo: ahí solo cuenta lo que lo supera en 10 dB)")
 
 
 def main() -> int:
@@ -337,10 +351,7 @@ def main() -> int:
     a.add_argument("--destino", default="/var/lib/climaar-recoleccion")
     a.add_argument("--casos", default=None, help="JSON con casos (por defecto, los de adentro)")
     a.add_argument("--json", action="store_true", help="salida en JSON (una línea)")
-    a.add_argument("--con-terreno", action="store_true", help="usar también la regla del 20 %%")
     args = a.parse_args()
-    global USAR_TERRENO
-    USAR_TERRENO = bool(args.con_terreno)
     casos = json.loads(Path(args.casos).read_text(encoding="utf-8")) if args.casos else CASOS
     cache: dict = {}
     salida = [analizar_caso(c, Path(args.destino), cache) for c in casos]
@@ -352,9 +363,8 @@ def main() -> int:
         imprimir(r)
     for radar, c in cache.items():
         if "mascara" in c:
-            print(f"[{radar}] máscara propia: {'sí' if c['con_png'] else 'no'} ({c['pct_propia'] * 100:.1f} % de la imagen); "
-                  f"la regla del 20 % taparía {c['pct_terreno'] * 100:.1f} % ({c['n_muestra']} imágenes)"
-                  f"{' [USADA]' if USAR_TERRENO else ' [no usada]'}")
+            print(f"[{radar}] máscara vieja del recolector: {c['pct_propia'] * 100:.1f} % de la imagen (no usada); "
+                  f"eco fijo nuevo (mediana >= 25 dBZ): {c['pct_terreno'] * 100:.1f} % ({c['n_muestra']} imágenes)")
     return 0
 
 
