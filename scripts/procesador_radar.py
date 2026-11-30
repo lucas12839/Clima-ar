@@ -53,6 +53,7 @@ TEMPORAL_NUEVO_ECO_MIN_FRAMES = 2
 APOYO_MIN_PIXELES_FUERA = 15
 APOYO_NIVEL_CON_NUBE = 2
 SATELITE_TOPE_NUBE_C = -5.0      # igual que corrector_tiempo_real.quitar_ecos_sin_nube
+APOYO_TOPE_TORMENTA_C = -30.0    # nube de tormenta: el cambio adentro de la máscara es real
 SATELITE_RADIO_KM = 9.0
 SATELITE_MAX_DIF_MIN = 12.0
 C13_RADAR = Path(tempfile.gettempdir()) / "climaar_c13_radar.npz"
@@ -469,7 +470,12 @@ def _apoyo_tormenta_real(actual, mascara, ruta_actual=None):
     hay_dato = np.isfinite(frio)
     nube = hay_dato & (frio <= SATELITE_TOPE_NUBE_C)
     amplio = _apoyo_fuera_de_mascara(actual, mascara, APOYO_NIVEL_CON_NUBE)
-    return (nube & amplio) | (~hay_dato & estricto)
+    # 30/11/2026: una tormenta entera adentro de la máscara (sobre las
+    # sierras) no tiene lluvia afuera y se tapaba. Con nube de tormenta
+    # encima (tope de -30 °C o más frío) el cambio se acepta igual: el eco
+    # fijo del terreno no enfría la nube.
+    tormenta = hay_dato & (frio <= APOYO_TOPE_TORMENTA_C)
+    return (nube & amplio) | tormenta | (~hay_dato & estricto)
 
 
 def _rayos_cerca(shape, ruta_actual=None):
