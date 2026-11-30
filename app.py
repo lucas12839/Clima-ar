@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 import os
 import threading
 import time
@@ -3096,6 +3097,33 @@ _MAPA_LOCK = threading.Lock()
 _MAPA_MAX = 20
 
 
+DESCARTADOS_FILE = RADAR_DIR / "ecos_descartados.json"
+
+
+def _descartados(path: Path):
+    """Lo que la estructura no usó en esa imagen (ecos fijos y ecos sin nube
+    encima, bloque 1 del 30/11/2026): el mapa muestra lo mismo que se analiza.
+    None si no está (imágenes viejas): el mapa usa la máscara fija de antes."""
+    if path == ACTUAL_IMAGE:
+        clave = None
+        ts = parse_iso(radar_timestamp())
+        if ts is not None:
+            clave = ts.strftime("%Y%m%d%H%M%S")
+    else:
+        clave = path.stem
+    if not clave:
+        return None, None
+    sync_remote_file(DESCARTADOS_FILE)
+    try:
+        if str(BASE_DIR / "scripts") not in sys.path:
+            sys.path.insert(0, str(BASE_DIR / "scripts"))
+        import procesador_radar
+
+        return clave, procesador_radar.leer_descartados(clave, DESCARTADOS_FILE)
+    except Exception:
+        return clave, None
+
+
 def _imagen_mapa(path: Path) -> bytes | None:
     import radar_visual
 
@@ -3104,14 +3132,15 @@ def _imagen_mapa(path: Path) -> bytes | None:
     except OSError:
         return None
 
-    clave = str(path)
+    marca, descartados = _descartados(path)
+    clave = f"{path}|{marca}|{descartados is not None}"
     with _MAPA_LOCK:
         guardada = _MAPA_CACHE.get(clave)
         if guardada and guardada[0] == mtime:
             return guardada[1]
 
     try:
-        datos = radar_visual.imagen_mapa(path, CLUTTER_PNG)
+        datos = radar_visual.imagen_mapa(path, CLUTTER_PNG, descartados=descartados)
     except Exception:
         datos = None
 

@@ -146,13 +146,65 @@ def _preparar_copia(codigo: Path, destino: Path) -> None:
     (destino / "data/radar/historico").mkdir(parents=True, exist_ok=True)
 
 
-def correr_caso(codigo: str, caso: dict, trabajo: str) -> dict:
+class Satelite:
+    """Canal 13 y rayos GLM de un día (herramientas/historial_goes.py), para que
+    el procesador tenga en la prueba lo mismo que en producción."""
+
+    def __init__(self, carpeta: Path | None):
+        self.dias: dict[str, dict] = {}
+        self.carpeta = carpeta
+
+    def _dia(self, dia: str):
+        if dia not in self.dias:
+            import numpy as np
+            p = self.carpeta / f"goes_{dia}.npz" if self.carpeta else None
+            if p is None or not p.exists():
+                self.dias[dia] = None
+            else:
+                z = np.load(p, allow_pickle=False)
+                self.dias[dia] = {
+                    "inicio": [datetime.fromisoformat(str(t).replace("Z", "+00:00")) for t in z["c13_inicio"]],
+                    "valores": z["c13_valores"], "lat": z["lat"], "lon": z["lon"],
+                    "glm_fin": [datetime.fromisoformat(str(t).replace("Z", "+00:00")) for t in z["glm_fin"]],
+                    "glm_lat": z["glm_lat"], "glm_lon": z["glm_lon"],
+                }
+        return self.dias[dia]
+
+    def preparar(self, dt: datetime, copia: Path, tmp: Path) -> bool:
+        """Deja el canal 13 (archivo temporal) y los rayos (rayos_mapa.json) de esa hora."""
+        import numpy as np
+        d = self._dia(stamp(dt)[:8])
+        (tmp / "climaar_c13_radar.npz").unlink(missing_ok=True)
+        if not d or not d["inicio"]:
+            return False
+        # Como goes19/c13_radar.py: el barrido más cercano a la hora del radar.
+        i = min(range(len(d["inicio"])), key=lambda k: abs((d["inicio"][k] - dt).total_seconds()))
+        if abs((d["inicio"][i] - dt).total_seconds()) > 12 * 60:
+            return False
+        np.savez_compressed(tmp / "climaar_c13_radar.npz", lat=d["lat"], lon=d["lon"],
+                            temp_c=np.asarray(d["valores"][i], np.float32),
+                            hora=np.array(d["inicio"][i].isoformat()))
+        desde, hasta = dt - timedelta(minutes=60), dt + timedelta(minutes=10)
+        rayos = [[round(float(la), 4), round(float(lo), 4), int(f.timestamp())]
+                 for f, la, lo in zip(d["glm_fin"], d["glm_lat"], d["glm_lon"]) if desde <= f <= hasta]
+        destino = copia / "data/goes19/rayos_mapa.json"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps({"actualizado_utc": hasta.isoformat(), "minutos": 70, "rayos": rayos}),
+                           encoding="utf-8")
+        return True
+
+
+def correr_caso(codigo: str, caso: dict, trabajo: str, goes: str | None = None) -> dict:
     """Pasa las imágenes del caso, en orden, por la versión de `codigo`."""
     codigo, trabajo = Path(codigo), Path(trabajo)
     copia = trabajo / caso["nombre"]
     if copia.exists():
         shutil.rmtree(copia)
     _preparar_copia(codigo, copia)
+    tmp = copia / "tmp_satelite"
+    tmp.mkdir()
+    sat = Satelite(Path(goes) if goes else None)
+    con_satelite = 0
     for f in ESTADO:
         (copia / f).unlink(missing_ok=True)
     desde, hasta = de_stamp(caso["desde"]), de_stamp(caso["hasta"])
@@ -168,8 +220,9 @@ def correr_caso(codigo: str, caso: dict, trabajo: str) -> dict:
                 os.symlink(previo, hist / previo.name)
         shutil.copyfile(path, copia / "data/radar/actual.png")
         (copia / "data/radar/radar_timestamp.txt").write_text(dt.isoformat(), encoding="utf-8")
+        con_satelite += sat.preparar(dt, copia, tmp)
         env = dict(os.environ, CLIMAAR_AHORA_UTC=(dt + timedelta(minutes=ATRASO_SIMULADO_MIN)).isoformat(),
-                   PYTHONDONTWRITEBYTECODE="1")
+                   PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(tmp))
         fallo = None
         for paso in PASOS:
             r = subprocess.run([sys.executable, paso], cwd=copia, capture_output=True, text=True, env=env)
@@ -188,7 +241,7 @@ def correr_caso(codigo: str, caso: dict, trabajo: str) -> dict:
             lat, lon = pixel_a_latlon(n["x"], n["y"])
             celdas.append({"lat": lat, "lon": lon, "intensidad": n.get("intensidad"),
                            "dbz": ((n.get("dbz") or {}).get("max")), "pixeles": n.get("pixeles"),
-                           "peso": n.get("confianza_eco", 1.0)})
+                           "dudoso": bool(n.get("eco_dudoso"))})
         tracks = []
         for t in est.get("tracks") or []:
             if not t.get("presente_en_ultimo_frame"):
@@ -198,14 +251,15 @@ def correr_caso(codigo: str, caso: dict, trabajo: str) -> dict:
                            "intensidad": t.get("intensidad")})
         registros.append({"frame": path.stem, "celdas": celdas, "tracks": tracks})
     shutil.rmtree(copia, ignore_errors=True)
-    return {"caso": caso["nombre"], "frames": len(frames), "registros": registros, "errores": errores}
+    return {"caso": caso["nombre"], "frames": len(frames), "registros": registros, "errores": errores,
+            "con_satelite": con_satelite}
 
 
-def correr_version(codigo: Path, casos: list[dict], procesos: int) -> dict[str, dict]:
+def correr_version(codigo: Path, casos: list[dict], procesos: int, goes: str | None = None) -> dict[str, dict]:
     trabajo = Path(tempfile.mkdtemp(prefix="banco_"))
     try:
         with ProcessPoolExecutor(max_workers=procesos) as ex:
-            futuros = {c["nombre"]: ex.submit(correr_caso, str(codigo), c, str(trabajo)) for c in casos}
+            futuros = {c["nombre"]: ex.submit(correr_caso, str(codigo), c, str(trabajo), goes) for c in casos}
             return {n: f.result() for n, f in futuros.items()}
     finally:
         shutil.rmtree(trabajo, ignore_errors=True)
@@ -228,6 +282,7 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
     # o más) y todas las celdas, según el satélite.
     cuenta = defaultdict(int)
     cuenta_fuertes = defaultdict(int)
+    dudosas = defaultdict(int)
     frames_con_falsa_fuerte = 0
     for r in regs:
         sat = satelite.get(r["frame"])
@@ -235,6 +290,8 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
         for c in r["celdas"]:
             e = _etiquetar(c, sat)
             cuenta[e] += 1
+            if c.get("dudoso"):
+                dudosas[e] += 1
             if (c.get("intensidad") or 0) >= 5:
                 cuenta_fuertes[e] += 1
                 hubo = hubo or e == "falso"
@@ -305,6 +362,8 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
                 anticip.append(mejor)
     return {
         "caso": caso["nombre"], "tipo": caso.get("tipo"), "frames": corrida["frames"],
+        "imagenes_con_satelite": corrida.get("con_satelite", 0),
+        "celdas_con_menos_peso": dict(dudosas),
         "frames_corridos": len(regs), "errores": len(corrida["errores"]),
         "celdas": dict(cuenta), "celdas_fuertes": dict(cuenta_fuertes),
         "frames_con_falsa_fuerte": frames_con_falsa_fuerte,
@@ -357,6 +416,7 @@ def informe(nueva: dict, vieja: dict | None) -> str:
         g = lambda d, *k: (lambda x: x)(  # noqa: E731
             __import__("functools").reduce(lambda acc, kk: (acc or {}).get(kk), k, d) if d else None)
         lineas.append(f"\n{caso} ({m['tipo']}, {m['frames_corridos']} imágenes"
+                      + (f", {m['imagenes_con_satelite']} con satélite" if m.get("imagenes_con_satelite") else ", sin satélite")
                       + (f", {m['errores']} con error" if m["errores"] else "") + ")")
         filas = [
             ("tormentas reales detectadas (%)", "deteccion_pct", "alto"),
@@ -390,11 +450,11 @@ def informe(nueva: dict, vieja: dict | None) -> str:
     return "\n".join(lineas)
 
 
-def evaluar(codigo: Path, casos: list[dict], procesos: int) -> dict:
+def evaluar(codigo: Path, casos: list[dict], procesos: int, goes: str | None = None) -> dict:
     dias = {c["desde"][:8] for c in casos} | {c["hasta"][:8] for c in casos}
     satelite = cargar_satelite(dias)
     locs = json.loads(LOCALIDADES.read_text(encoding="utf-8"))["localidades"]
-    corridas = correr_version(codigo, casos, procesos)
+    corridas = correr_version(codigo, casos, procesos, goes)
     medidas = {c["nombre"]: medir(corridas[c["nombre"]], c, satelite, locs) for c in casos}
     return {"codigo": str(codigo), "casos": medidas, "totales": totales(list(medidas.values()))}
 
@@ -406,20 +466,23 @@ def main(argv=None) -> int:
     ap.add_argument("--casos", default=None, help="nombres separados por coma (por defecto todos)")
     ap.add_argument("--procesos", type=int, default=max(1, min(8, (os.cpu_count() or 2))))
     ap.add_argument("--salida", default=None)
+    ap.add_argument("--goes", default=None,
+                    help="carpeta con goes_AAAAMMDD.npz (herramientas/historial_goes.py): el procesador "
+                         "tiene el satélite y los rayos de cada imagen, como en producción")
     a = ap.parse_args(argv)
 
     casos = json.loads(CASOS_ARCHIVO.read_text(encoding="utf-8"))["casos"]
     if a.casos:
         pedidos = set(a.casos.split(","))
         casos = [c for c in casos if c["nombre"] in pedidos]
-    nueva = evaluar(RAIZ, casos, a.procesos)
+    nueva = evaluar(RAIZ, casos, a.procesos, a.goes)
     vieja = None
     if not a.solo:
         arbol = Path(tempfile.mkdtemp(prefix="banco_ref_"))
         try:
             subprocess.run(["git", "-C", str(RAIZ), "worktree", "add", "--detach", str(arbol), a.contra],
                            check=True, capture_output=True, text=True)
-            vieja = evaluar(arbol, casos, a.procesos)
+            vieja = evaluar(arbol, casos, a.procesos, a.goes)
         finally:
             subprocess.run(["git", "-C", str(RAIZ), "worktree", "remove", "--force", str(arbol)],
                            capture_output=True, text=True)

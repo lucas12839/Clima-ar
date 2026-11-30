@@ -3,7 +3,7 @@
 lluvia en el radar guardado y solo dentro de los 240 km. Para calibrar el corrector
 con rayos y satélite (herramientas/simular_huecos.py). Corre en GitHub (necesita red).
 
-Uso: python herramientas/historial_goes.py 20261113 salida_dir
+Uso: python herramientas/historial_goes.py 20261113 salida_dir [HH-HH]
 Salida: goes_<dia>.npz con
   c13_inicio (str), c13_valores (float16, barridos x píxeles), lat, lon (píxeles del dominio),
   glm_fin (str por rayo), glm_lat, glm_lon.
@@ -51,7 +51,14 @@ def horas_con_lluvia(dia: str) -> list[datetime]:
 def main() -> int:
     dia, salida = sys.argv[1], Path(sys.argv[2])
     salida.mkdir(parents=True, exist_ok=True)
-    horas = horas_con_lluvia(dia)
+    if len(sys.argv) > 3:
+        # Horas pedidas (UTC, "HH-HH"), p. ej. para el banco de pruebas: todas
+        # las del caso, también las de ecos falsos sin lluvia real.
+        h0, h1 = (int(x) for x in sys.argv[3].split("-"))
+        base = datetime.strptime(dia, "%Y%m%d").replace(tzinfo=timezone.utc)
+        horas = [base + timedelta(hours=h) for h in range(h0, h1 + 1)]
+    else:
+        horas = horas_con_lluvia(dia)
     print(f"{dia}: {len(horas)} horas con lluvia (con margen)")
     c13_inicio, c13_val, lat, lon = [], [], None, None
     glm_fin, glm_lat, glm_lon = [], [], []
