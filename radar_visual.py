@@ -189,14 +189,23 @@ def filas_mercator(campo: np.ndarray, nearest: bool = False) -> np.ndarray:
                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
-def imagen_mapa(png: Path, clutter_png: Path | None = None) -> bytes | None:
-    """PNG RGBA listo para el mapa, o None si la paleta no es la RMA10."""
+def imagen_mapa(png: Path, clutter_png: Path | None = None, descartados: np.ndarray | None = None) -> bytes | None:
+    """PNG RGBA listo para el mapa, o None si la paleta no es la RMA10.
+
+    `descartados`: lo que la estructura no usó en esa imagen (ecos fijos y
+    ecos sin nube encima, procesador_radar.guardar_descartados). Si está, se
+    usa en lugar de la máscara fija: así una tormenta real que pasa sobre las
+    sierras se ve, y un eco falso que la estructura descartó no (30/11/2026)."""
     with Image.open(png) as img:
         img.load()
         dbz = decodificar(img)
     if dbz is None:
         return None
-    campo = limpiar(dbz, _mascara_clutter(clutter_png, dbz.shape))
+    if descartados is not None and descartados.shape == dbz.shape:
+        quitar = descartados
+    else:
+        quitar = _mascara_clutter(clutter_png, dbz.shape)
+    campo = limpiar(dbz, quitar)
     rgba = _colorear(filas_mercator(suavizar(campo)))
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, format="PNG", optimize=True)

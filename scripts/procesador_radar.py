@@ -53,9 +53,50 @@ TEMPORAL_NUEVO_ECO_MIN_FRAMES = 2
 APOYO_MIN_PIXELES_FUERA = 15
 APOYO_NIVEL_CON_NUBE = 2
 SATELITE_TOPE_NUBE_C = -5.0      # igual que corrector_tiempo_real.quitar_ecos_sin_nube
+APOYO_TOPE_TORMENTA_C = -30.0    # nube de tormenta: el cambio adentro de la máscara es real
 SATELITE_RADIO_KM = 9.0
 SATELITE_MAX_DIF_MIN = 12.0
 C13_RADAR = Path(tempfile.gettempdir()) / "climaar_c13_radar.npz"
+
+# ------------------------------------------------------------------
+# Control de calidad de cada eco (bloque 1 del plan, 30/11/2026).
+# La noche del 25 al 26/11 la página mostró 3-4 "tormentas muy fuertes"
+# con cielo despejado: propagación anómala (también se ve en SINARAME).
+# El satélite guardado para esas celdas marcaba topes de +3 a +10 °C (el
+# suelo) con ecos de hasta 73 dBZ. Entre el 20 y el 30/11 hubo 1312 celdas
+# así, casi todas de noche. Antes el satélite solo se miraba adentro de la
+# máscara de ecos fijos; ahora se mira en todo el radar.
+#
+# Un eco se descarta solo si se juntan TODAS estas señales (nunca a ciegas):
+#   - satélite de la misma hora (±12 min, paralaje corregido) con datos ahí;
+#   - ninguna nube más fría que -5 °C a 9 km (cielo despejado o nube baja);
+#   - sin rayos a 15 km entre 20 min antes y 10 min después de la imagen;
+#   - eco de 20 dBZ o más (la llovizna de nube baja tibia no se toca);
+#   - ninguna parte de esa mancha de eco con nube de -20 °C o más fría.
+# Una tormenta real siempre tiene nube fría encima: no se tapa.
+# Sin satélite no se descarta nada: la textura salpicada, la cercanía al
+# radar y la noche solo bajan la confianza del núcleo (ECO_DUDOSO).
+ECO_TOPE_TIBIO_C = -5.0
+ECO_DBZ_MIN_DESCARTE = 20.0
+ECO_TOPE_PROTEGE_C = -20.0       # nube de tormenta en alguna parte de la mancha: se deja entera
+ECO_RAYOS_KM = 15.0
+ECO_RAYOS_ANTES_MIN = 20.0
+ECO_RAYOS_DESPUES_MIN = 10.0
+RAYOS_MAPA = BASE.parent / "goes19" / "rayos_mapa.json"
+# Lo que se descartó en cada imagen (para que el mapa de la gente muestre lo
+# mismo que usa la estructura). Se guardan las últimas 3 horas.
+DESCARTADOS = BASE / "ecos_descartados.json"
+DESCARTADOS_HORAS = 3.0
+# Textura (sin satélite). Medido con las etiquetas del satélite del 20 al
+# 30/11 (5054 celdas): con 4 o más indicios cae el 77 % de los falsos y el
+# 8 % de los reales, por eso solo baja la confianza y no descarta.
+TEXTURA_RADIO_PX = 9
+TEXTURA_TDBZ = 60.0          # diferencia al cuadrado entre píxeles vecinos (dBZ²)
+TEXTURA_COBERTURA = 0.60     # fracción del círculo de 8 km con eco
+TEXTURA_AISLADOS = 0.04      # fracción de píxeles con eco casi sin vecinos
+TEXTURA_DIST_KM = 110.0
+TEXTURA_INDICIOS_DUDOSO = 4
+CONFIANZA_DUDOSO = 0.5
 
 
 def cargar_imagen(path):
@@ -268,6 +309,19 @@ def _timestamp_de_path(path):
         return None
 
 
+def _referencia(ruta_actual=None):
+    """Hora de la imagen: la del nombre del archivo o, para actual.png (que no
+    la tiene), la de radar_timestamp.txt.
+
+    30/11/2026: antes se usaba solo el nombre; con actual.png daba None y el
+    control del satélite de la máscara (24/11) nunca corría en producción."""
+    if ruta_actual is not None:
+        dt = _timestamp_de_path(ruta_actual)
+        if dt is not None:
+            return dt
+    return _timestamp_actual()
+
+
 def _timestamp_actual():
     path = BASE / "radar_timestamp.txt"
     if not path.exists():
@@ -381,9 +435,7 @@ def _tope_mas_frio_cerca(shape, ruta_actual=None):
     try:
         if not C13_RADAR.exists():
             return None
-        referencia = (
-            _timestamp_de_path(ruta_actual) if ruta_actual else _timestamp_actual()
-        )
+        referencia = _referencia(ruta_actual)
         if referencia is None:
             return None
         z = np.load(C13_RADAR)
@@ -420,7 +472,203 @@ def _apoyo_tormenta_real(actual, mascara, ruta_actual=None):
     hay_dato = np.isfinite(frio)
     nube = hay_dato & (frio <= SATELITE_TOPE_NUBE_C)
     amplio = _apoyo_fuera_de_mascara(actual, mascara, APOYO_NIVEL_CON_NUBE)
-    return (nube & amplio) | (~hay_dato & estricto)
+    # 30/11/2026: una tormenta entera adentro de la máscara (sobre las
+    # sierras) no tiene lluvia afuera y se tapaba. Con nube de tormenta
+    # encima (tope de -30 °C o más frío) el cambio se acepta igual: el eco
+    # fijo del terreno no enfría la nube.
+    tormenta = hay_dato & (frio <= APOYO_TOPE_TORMENTA_C)
+    return (nube & amplio) | tormenta | (~hay_dato & estricto)
+
+
+def _rayos_cerca(shape, ruta_actual=None):
+    """Píxeles con rayos a <= ECO_RAYOS_KM alrededor de la hora de la imagen.
+
+    Devuelve None si no hay datos de rayos de esa hora (no se puede decir que
+    no haya rayos)."""
+    try:
+        referencia = _referencia(ruta_actual)
+        if referencia is None or not RAYOS_MAPA.exists():
+            return None
+        datos = json.loads(RAYOS_MAPA.read_text(encoding="utf-8"))
+        act = _parse_timestamp_text(str(datos.get("actualizado_utc") or ""))
+        if act is None or act < referencia:
+            return None     # los rayos guardados no llegan a la hora de la imagen
+        desde = referencia.timestamp() - ECO_RAYOS_ANTES_MIN * 60.0
+        hasta = referencia.timestamp() + ECO_RAYOS_DESPUES_MIN * 60.0
+        lat, lon = [], []
+        for r in datos.get("rayos") or []:
+            if isinstance(r, (list, tuple)) and len(r) >= 3 and desde <= float(r[2]) <= hasta:
+                lat.append(float(r[0]))
+                lon.append(float(r[1]))
+        import corrector_tiempo_real as ct
+
+        return ct.densidad_rayos(np.asarray(lat), np.asarray(lon), shape, ECO_RAYOS_KM) >= 1.0
+    except Exception as exc:
+        print(f"AVISO: rayos no disponibles para el control de ecos: {type(exc).__name__}")
+        return None
+
+
+def control_ecos_sin_nube(matriz, matriz_dbz, ruta_actual=None, *, frio=None, rayos=None):
+    """Descarta los ecos sin nube encima (ver ECO_* arriba).
+
+    Devuelve (matriz limpia, píxeles descartados, info). `frio` y `rayos`
+    se pueden pasar ya calculados (pruebas); si no, se leen."""
+    descartar = np.zeros(matriz.shape, dtype=bool)
+    if frio is None:
+        frio = _tope_mas_frio_cerca(matriz.shape, ruta_actual)
+    if rayos is None:
+        rayos = _rayos_cerca(matriz.shape, ruta_actual)
+    info = {
+        "satelite": frio is not None,
+        "rayos": rayos is not None,
+        "pixeles_sin_nube_descartados": 0,
+        "criterio": (
+            f"tope más tibio que {ECO_TOPE_TIBIO_C:.0f} °C a {SATELITE_RADIO_KM:.0f} km, "
+            f"sin rayos a {ECO_RAYOS_KM:.0f} km y eco de {ECO_DBZ_MIN_DESCARTE:.0f} dBZ o más"
+        ),
+    }
+    if frio is None or matriz_dbz is None or matriz_dbz.shape != matriz.shape:
+        return matriz.copy(), descartar, info
+    eco = matriz > 0
+    tibio = np.isfinite(frio) & (frio > ECO_TOPE_TIBIO_C)
+    fuerte = np.nan_to_num(matriz_dbz, nan=-99.0) >= ECO_DBZ_MIN_DESCARTE
+    descartar = eco & tibio & fuerte
+    if rayos is not None:
+        descartar &= ~rayos
+    # Una mancha de eco que en alguna parte tiene nube de tormenta encima
+    # (-20 °C o más frío) se deja entera: el borde de una tormenta real puede
+    # quedar fuera de los 9 km de la nube fría (banco de pruebas, 30/11 2:50).
+    manchas, n_manchas = ndimage.label(ndimage.binary_closing(eco & fuerte, iterations=2))
+    if n_manchas:
+        fria = np.isfinite(frio) & (frio <= ECO_TOPE_PROTEGE_C)
+        protegidas = np.bincount(manchas[fria & (manchas > 0)].ravel(), minlength=n_manchas + 1) > 0
+        protegidas[0] = False
+        descartar &= ~protegidas[manchas]
+    # El borde débil del mismo eco falso (lo que queda por debajo de 20 dBZ
+    # en una mancha a la que se le sacó la parte fuerte) también se va; una
+    # mancha débil sola (llovizna) no.
+    etiquetas, cantidad = ndimage.label(ndimage.binary_closing(eco, iterations=1) & eco)
+    if cantidad:
+        con_descarte = np.bincount(etiquetas[descartar].ravel(), minlength=cantidad + 1) > 0
+        queda_fuerte = np.bincount(
+            etiquetas[eco & fuerte & ~descartar].ravel(), minlength=cantidad + 1
+        ) > 0
+        borrar = con_descarte & ~queda_fuerte
+        borrar[0] = False
+        descartar |= borrar[etiquetas] & tibio & eco
+        if rayos is not None:
+            descartar &= ~rayos
+    limpia = matriz.copy()
+    limpia[descartar] = 0
+    info["pixeles_sin_nube_descartados"] = int(descartar.sum())
+    return limpia, descartar, info
+
+
+def textura_nucleo(nucleo, matriz_dbz, hora_local=None):
+    """Indicios de eco falso por textura (sin satélite). Ver TEXTURA_*."""
+    if matriz_dbz is None:
+        return None
+    try:
+        xi, yi = int(round(nucleo["x"])), int(round(nucleo["y"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    r = TEXTURA_RADIO_PX
+    h, w = matriz_dbz.shape
+    y0, y1, x0, x1 = max(0, yi - r), min(h, yi + r + 1), max(0, xi - r), min(w, xi + r + 1)
+    ventana = matriz_dbz[y0:y1, x0:x1]
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    disco = (yy - yi) ** 2 + (xx - xi) ** 2 <= r * r
+    eco = np.isfinite(ventana) & (ventana >= 5.0) & disco
+    if eco.sum() < 5:
+        return None
+    w_eco = np.where(eco, ventana, np.nan)
+    dif = np.concatenate([np.diff(w_eco, axis=1).ravel(), np.diff(w_eco, axis=0).ravel()])
+    dif = dif[np.isfinite(dif)]
+    tdbz = float(np.mean(dif ** 2)) if dif.size else 0.0
+    cobertura = float(eco.sum() / disco.sum())
+    vecinos = ndimage.convolve(eco.astype(np.int16), np.ones((3, 3), np.int16), mode="constant") - 1
+    aislados = float(np.mean(vecinos[eco] <= 2))
+    centro = (512 - 1) / 2.0
+    dist_km = math.hypot(xi - centro, yi - centro) * 240.0 / centro
+    noche = hora_local is not None and (hora_local >= 20 or hora_local <= 9)
+    indicios = [
+        nombre for nombre, si in (
+            ("textura salpicada", tdbz > TEXTURA_TDBZ),
+            ("poca cobertura", cobertura < TEXTURA_COBERTURA),
+            ("píxeles sueltos", aislados > TEXTURA_AISLADOS),
+            ("cerca del radar", dist_km < TEXTURA_DIST_KM),
+            ("de noche", noche),
+        ) if si
+    ]
+    return {
+        "tdbz": round(tdbz, 1),
+        "cobertura": round(cobertura, 2),
+        "aislados": round(aislados, 3),
+        "distancia_radar_km": round(dist_km, 1),
+        "indicios": indicios,
+    }
+
+
+def guardar_descartados(descartar, ruta_actual=None, path=None, con_satelite=True):
+    """Guarda qué píxeles se descartaron en esta imagen (últimas 3 horas).
+
+    `con_satelite=False`: esa imagen no tuvo satélite (no se pudieron sacar
+    los ecos sin nube); el mapa suma la máscara fija para no mostrar de más."""
+    import base64
+    import zlib
+
+    path = DESCARTADOS if path is None else Path(path)
+    referencia = _referencia(ruta_actual)
+    if referencia is None:
+        return
+    try:
+        datos = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        datos = {}
+    frames = datos.get("frames") if isinstance(datos.get("frames"), dict) else {}
+    clave = referencia.strftime("%Y%m%d%H%M%S")
+    frames[clave] = base64.b64encode(
+        zlib.compress(np.packbits(descartar.astype(bool)).tobytes(), 9)
+    ).decode("ascii")
+    limite = (referencia.timestamp() - DESCARTADOS_HORAS * 3600.0)
+    frames = {
+        k: v for k, v in frames.items()
+        if datetime.strptime(k, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).timestamp() >= limite
+    }
+    sin_sat = {k for k in (datos.get("sin_satelite") or []) if k in frames and k != clave}
+    if not con_satelite:
+        sin_sat.add(clave)
+    path.write_text(json.dumps({
+        "version": 1,
+        "descripcion": "Píxeles del radar que la estructura no usa en cada imagen (ecos fijos y "
+                       "ecos sin nube encima). 512x512, packbits + zlib + base64. Lo lee el mapa.",
+        "forma": list(descartar.shape),
+        "frames": dict(sorted(frames.items())),
+        "sin_satelite": sorted(sin_sat),
+    }, separators=(",", ":")), encoding="utf-8")
+
+
+def leer_descartados(clave, path=None, forma=(512, 512)):
+    """Máscara de lo descartado en la imagen `clave` (AAAAMMDDhhmmss) o None."""
+    import base64
+    import zlib
+
+    path = DESCARTADOS if path is None else Path(path)
+    try:
+        datos = json.loads(Path(path).read_text(encoding="utf-8"))
+        texto = (datos.get("frames") or {}).get(clave)
+        if not texto:
+            return None
+        bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(texto)), dtype=np.uint8))
+        n = forma[0] * forma[1]
+        mascara = bits[:n].reshape(forma).astype(bool)
+        if clave in (datos.get("sin_satelite") or []):
+            fija = cargar_mascara_clutter(forma)
+            if fija is not None:
+                mascara = mascara | fija
+        return mascara
+    except (OSError, ValueError, TypeError, zlib.error):
+        return None
 
 
 def aplicar_mascara_estatica(
@@ -743,6 +991,19 @@ def main():
         )
     )
 
+    # Control de calidad de cada eco (bloque 1): sin nube encima = falso.
+    matriz_dinamica, sin_nube, control_eco = control_ecos_sin_nube(
+        matriz_dinamica, matriz_dbz, ruta_actual=ACTUAL
+    )
+    print("Control de ecos:", control_eco)
+    try:
+        guardar_descartados((matriz_original > 0) & (matriz_dinamica == 0), ruta_actual=ACTUAL,
+                            con_satelite=control_eco["satelite"])
+    except Exception as exc:  # nunca corta el ciclo
+        print(f"AVISO: no se pudo guardar lo descartado: {type(exc).__name__}")
+    referencia = _referencia(ACTUAL)
+    hora_local = (referencia.hour - 3) % 24 if referencia else None
+
     pixeles_dinamicos = int(np.sum(matriz_dinamica > 0))
     mascara = cargar_mascara()
     evidencia_temporal, _ = _mascara_temporal_dinamica(
@@ -797,6 +1058,17 @@ def main():
         nucleo["confianza"] = calcular_confianza(
             nucleo, "DINAMICO", confianza_base
         )
+        # Sin satélite, un eco con muchos indicios de falso (textura
+        # salpicada, cerca del radar, de noche) pierde peso, no se borra.
+        textura = textura_nucleo(nucleo, matriz_dbz, hora_local)
+        if textura is not None:
+            nucleo["control_eco"] = textura
+            if (
+                not control_eco["satelite"]
+                and len(textura["indicios"]) >= TEXTURA_INDICIOS_DUDOSO
+            ):
+                nucleo["eco_dudoso"] = True
+                nucleo["confianza"] = round(nucleo["confianza"] * CONFIANZA_DUDOSO, 3)
         nucleos_dinamicos.append(nucleo)
 
     nucleos_estaticos.sort(
@@ -847,6 +1119,8 @@ def main():
         "dbz_fuente": "paleta_RMA10_ZH_MAX_validada",
         "dbz_metodo": "interpolacion_lineal_indice_64_207_a_-15_75",
         "dbz_por_nucleo": matriz_dbz is not None,
+        "control_ecos": control_eco,
+        "nucleos_dudosos": sum(1 for n in nucleos if n.get("eco_dudoso")),
     }
 
     SALIDA.parent.mkdir(parents=True, exist_ok=True)
