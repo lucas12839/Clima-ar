@@ -481,8 +481,10 @@ function crearMapaBase(id, fuente) {
   [["tierra", 200], ["encima", 450]].forEach(([n, z]) => {
     m.createPane(n); m.getPane(n).style.zIndex = z; m.getPane(n).style.pointerEvents = "none";
   });
-  // Detalle de calles solo al acercarse mucho (zoom 10 o más).
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  // Detalle de calles solo al acercarse mucho (zoom 10 o más), sin nombres:
+  // los nombres son los propios (BAHRA). Con los de CARTO había nombres
+  // repetidos o encimados (30/11/2026, bloque 10).
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
     minZoom: 10, maxZoom: 12, subdomains: "abcd", pane: "tierra",
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'
   }).addTo(m);
@@ -542,24 +544,30 @@ async function cargarCartografia(m) {
     const g = await cartografia;
     // Las localidades de ClimaAR se dibujan aparte (con su nombre).
     const ya = new Set(["Bahía Blanca", "Punta Alta", "Tornquist", "Médanos", "Ingeniero White", "General Daniel Cerri", "Sierra de la Ventana"]);
+    // Un partido que se llama igual que su ciudad (Coronel Pringles, Tres
+    // Arroyos...) mostraba el nombre dos veces a pocos km: queda la ciudad.
+    const ciudades = new Set(g.features.filter(f => f.properties.capa === "ciudades").map(f => f.properties.nombre));
     L.geoJSON(g, {
       filter: f => f.properties.capa !== "ciudades" || !ya.has(f.properties.nombre),
       onEachFeature: (f, capa) => {
-        if (f.properties.capa === "nombre_partido" && !ya.has(f.properties.nombre)) capa.bindTooltip(f.properties.nombre, { permanent: true, direction: "center", className: "etiqueta-partido" });
+        if (f.properties.capa === "nombre_partido" && !ya.has(f.properties.nombre) && !ciudades.has(f.properties.nombre)) capa.bindTooltip(f.properties.nombre, { permanent: true, direction: "center", className: "etiqueta-partido" });
       },
       style: f => ESTILO_CARTO[f.properties.capa] || {},
       pointToLayer: (f, ll) => f.properties.capa === "nombre_partido"
         ? L.circleMarker(ll, { pane: "encima", radius: 0, opacity: 0, fillOpacity: 0, interactive: false })
-        : L.circleMarker(ll, { pane: "encima", radius: 2.5, color: "#c9d6ea", weight: 1, fillOpacity: 1, interactive: false })
+        : L.circleMarker(ll, { pane: "encima", radius: 2.5, color: "#c9d6ea", weight: 1, fillOpacity: 1, interactive: false, className: (f.properties.rango ?? 9) > 8 ? "punto-menor" : "" })
         .bindTooltip(f.properties.nombre, { permanent: true, direction: "right", className: "etiqueta-ciudad" + ((f.properties.rango ?? 9) > 8 ? " menor" : ""), offset: [3, 0] }),
       interactive: false
     }).addTo(m);
   } catch (e) { /* sin cartografía: el mapa sigue funcionando */ }
 }
 
+// La imagen del radar y la del satélite usan exactamente el mismo cuadro, el
+// mismo con el que la estructura pasa de píxel a latitud/longitud; el
+// servidor ya las manda con las filas en la proyección del mapa
+// (radar_visual.filas_mercator). Antes el radar usaba otro cuadro (hasta
+// 1,3 km distinto en los bordes) y las imágenes quedaban 3,6 km al sur.
 function limitesRadar() {
-  const r = estado.resumen && estado.resumen.radar;
-  if (r && Array.isArray(r.bounds)) return r.bounds;
   return cuadroRadar();
 }
 
@@ -583,22 +591,27 @@ function pintarMapa() {
     ponerImagenRadar((r.radar && r.radar.imagen) || "/radar/mapa", frame);
     estado.frameMostrado = frame;
   }
-  mapa.capas.clearLayers();
+  dibujarLocalidades(mapa.capas, r.localidades);
+  if (sat.capas) dibujarLocalidades(sat.capas, r.localidades);
 
-  // Solo el nombre de cada localidad, sin círculos ni trazos: la lluvia
-  // se ve sola en el radar.
-  (r.localidades || []).forEach(l => {
+  if (animRadar && animRadar.activa()) return;
+  const edad = num(r.frame_edad_minutos);
+  $("radarHora").textContent = frame ? `Imagen del radar de las ${horaLocal(frame)}` + (edad !== null ? ` (hace ${fmt(edad)} min)` : "") + (r.radar_retrasado ? " · el radar viene atrasado" : "") : "Sin imagen del radar.";
+}
+
+// Solo el nombre de cada localidad, sin círculos ni trazos: la lluvia se ve
+// sola. Las mismas en el radar y en el satélite (antes el satélite no las
+// tenía y mostraba otros pueblos).
+function dibujarLocalidades(capa, lista) {
+  capa.clearLayers();
+  (lista || []).forEach(l => {
     if (num(l.lat) === null) return;
     const sel = l.id === estado.localidad;
     L.circleMarker([l.lat, l.lon], { pane: "encima", radius: sel ? 4 : 3, color: "#fff", weight: 1, fillColor: sel ? "#5fd0e0" : "#fff", fillOpacity: 1 })
       .bindTooltip(l.nombre, { permanent: true, direction: LADO[l.id] || "right", className: "etiqueta-ciudad localidad" + (sel ? " elegida" : "") + (CERCANAS.has(l.id) && !sel ? " menor" : ""), offset: OFFSET[LADO[l.id] || "right"] })
       .on("click", () => elegirLocalidad(l.id))
-      .addTo(mapa.capas);
+      .addTo(capa);
   });
-
-  if (animRadar && animRadar.activa()) return;
-  const edad = num(r.frame_edad_minutos);
-  $("radarHora").textContent = frame ? `Imagen del radar de las ${horaLocal(frame)}` + (edad !== null ? ` (hace ${fmt(edad)} min)` : "") + (r.radar_retrasado ? " · el radar viene atrasado" : "") : "Sin imagen del radar.";
 }
 
 // Animación de imágenes con botón "Último" para volver al instante más nuevo
@@ -641,11 +654,13 @@ function isoDeClave(t) {
 
 /* ---------- Satélite GOES-19 (vista Meteorólogos) ---------- */
 
-const sat = { m: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null };
+const sat = { m: null, capas: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null };
 
 function iniciarSatelite() {
   if (sat.m || !window.L) return;
   sat.m = crearMapaBase("mapaSat", "Satélite: NOAA GOES-19");
+  sat.capas = L.layerGroup().addTo(sat.m);
+  dibujarLocalidades(sat.capas, estado.resumen && estado.resumen.localidades);
   sat.rayos = L.layerGroup().addTo(sat.m);
   sat.m.on("move", medirMira);
 }

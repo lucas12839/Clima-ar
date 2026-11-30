@@ -22,7 +22,7 @@ INDICIOS = BASE / "data/ia/indicios_severos.json"
 # Eco en arco (etapa G): encima si su borde está a <= 10 km de la localidad; llegando si
 # va hacia ella (su línea la cubre de costado) y llega en <= 60 min.
 ARCO_ENCIMA_KM = 10.0
-BAHIA_LAT_LON = (-38.7183, -62.2663)
+BAHIA_LAT_LON = (-38.7176, -62.2654)   # BAHRA (INDEC/IGN), igual que config/localidades.json
 ARCO_LLEGADA_MAX_MIN = 60.0
 # Etapa E (23/11/2026): de "justo sobre la localidad" se muestra SOLO la tormenta
 # eléctrica (celdas con rayos, probabilidad >= 0,7). Simulación final, 29 días y 29.239

@@ -16,6 +16,7 @@ Pasos:
 from __future__ import annotations
 
 import io
+import math
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,17 @@ ANCLAS = {
     167: (203, 0, 27),
     207: (255, 255, 255),
 }
+
+# Cuadro del mapa: el mismo que usa la estructura para pasar de píxel a
+# latitud/longitud (app._pixel_a_latlon, rma10_features: 110,574 km por grado
+# de latitud y 111,32 x cos(lat) de longitud, 240 km del radar).
+RADAR_LAT = -38.7342
+RADAR_LON = -62.1654
+RADIO_KM = 240.0
+LAT_NORTE = RADAR_LAT + RADIO_KM / 110.574
+LAT_SUR = RADAR_LAT - RADIO_KM / 110.574
+LON_OESTE = RADAR_LON - RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
+LON_ESTE = RADAR_LON + RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
 
 UMBRAL_VISIBLE_DBZ = 10.0   # desde lluvia débil / llovizna
 ESCALA = 2                  # 512 -> 1024 px
@@ -150,6 +162,33 @@ def suavizar(campo: np.ndarray) -> np.ndarray:
     return grande
 
 
+def _y_mercator(lat):
+    return np.log(np.tan(np.pi / 4 + np.radians(lat) / 2))
+
+
+def filas_mercator(campo: np.ndarray, nearest: bool = False) -> np.ndarray:
+    """Pasa las filas de la grilla del radar (lineales en km) a las del mapa.
+
+    El mapa web (Leaflet) estira la imagen en proyección Mercator: con las
+    filas lineales en km, todo lo que está entre el borde norte y el sur se
+    dibujaba hasta 3,6 km más al sur (en el centro, sobre Bahía Blanca).
+    30/11/2026, bloque 10. Cada fila de salida toma la fila del radar que
+    está en su misma latitud. Las columnas ya son lineales en longitud.
+    """
+    import cv2
+
+    h, w = campo.shape[:2]
+    yn, ys = _y_mercator(LAT_NORTE), _y_mercator(LAT_SUR)
+    y = yn - (yn - ys) * (np.arange(h, dtype=np.float64) + 0.5) / h
+    lat = np.degrees(2 * np.arctan(np.exp(y)) - np.pi / 2)
+    fila = (LAT_NORTE - lat) / (LAT_NORTE - LAT_SUR) * h - 0.5
+    mapa_y = np.repeat(fila[:, None], w, axis=1).astype(np.float32)
+    mapa_x = np.repeat(np.arange(w, dtype=np.float32)[None, :], h, axis=0)
+    return cv2.remap(campo, mapa_x, mapa_y,
+                     cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+
 def imagen_mapa(png: Path, clutter_png: Path | None = None) -> bytes | None:
     """PNG RGBA listo para el mapa, o None si la paleta no es la RMA10."""
     with Image.open(png) as img:
@@ -158,7 +197,7 @@ def imagen_mapa(png: Path, clutter_png: Path | None = None) -> bytes | None:
     if dbz is None:
         return None
     campo = limpiar(dbz, _mascara_clutter(clutter_png, dbz.shape))
-    rgba = _colorear(suavizar(campo))
+    rgba = _colorear(filas_mercator(suavizar(campo)))
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, format="PNG", optimize=True)
     return buf.getvalue()
