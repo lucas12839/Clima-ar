@@ -256,3 +256,30 @@ dónde estuvo de verdad esa misma tormenta (mismo número del seguimiento).
 | 30 min | 2776 | 17,7 km | **14,8 km** | 29 % / **34 %** |
 
 El 5b se equivoca entre 16 y 25 % menos en todos los plazos.
+
+## Bloque 6: movimiento de las tormentas (30/11/2026)
+
+`herramientas/comparar_movimiento.py`: se vuelven a correr días guardados imagen por imagen
+(seguimiento real) y se mide el error de posición de cada tormenta a 10, 20 y 30 min contra
+dónde estuvo de verdad (mismo número del seguimiento). Mismas 3 imágenes y misma forma de avanzar
+a la tormenta para todos los métodos. Error mediano en km (más bajo = mejor):
+
+| Método (7 días, ~3.500 / 3.100 / 2.600 casos) | 10 min | 20 min | 30 min | Tiempo por imagen |
+|---|---|---|---|---|
+| **Nuestro** (Farnebäck de 3 imágenes con control de velocidad) | **4,46** | 9,49 | **14,14** | 0,8 s |
+| Lucas-Kanade (pysteps) | 4,95 | 10,46 | 15,72 | 1,2 s |
+| Velocidad propia de la tormenta (seguimiento) | 5,18 | 10,37 | 15,45 | - |
+| Mezcla 50 % propia + 50 % nuestro | 4,33 | 9,45 | 14,25 | - |
+
+| VET (pysteps), 3 días (~2.000 / 1.700 / 1.450 casos) | 10 min | 20 min | 30 min | Tiempo por imagen |
+|---|---|---|---|---|
+| **Nuestro** | **4,09** | **9,17** | **14,10** | 0,8 s |
+| VET | 4,23 | 9,64 | 14,89 | 26 s |
+| Lucas-Kanade | 4,68 | 10,42 | 15,93 | 1,1 s |
+
+Decisión: **queda el nuestro**. Lucas-Kanade y VET erran más en los tres plazos (VET además tarda
+26 s por imagen). La mezcla con la velocidad propia de cada tormenta mejora 0,1-0,2 km: es
+ruido, no entra. Achicar la velocidad al 90 % baja el error unos 0,1-0,3 km, pero es el efecto de
+"quedarse cerca del punto de partida" cuando el rumbo es incierto, no un movimiento mejor, y
+atrasaría la hora de llegada: no entra. El error que queda viene sobre todo de las tormentas que
+cambian de forma, se dividen o se unen (el centro se corre), no del campo de movimiento.
