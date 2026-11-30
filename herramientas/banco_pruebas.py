@@ -348,13 +348,20 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
     # 2. Detección: tormentas reales guardadas (>= 40 dBZ) con una celda de
     # esta versión a 12 km o menos en la misma imagen.
     reales = detectadas = 0
+    perdidas, falsas_fuertes = [], []
     for r in regs:
         for t in satelite.get(r["frame"]) or []:
             if t["etiqueta"] != "real" or (t.get("dbz") or 0) < REAL_DBZ_MIN:
                 continue
             reales += 1
-            detectadas += any(dist_km((c["lat"], c["lon"]), (t["lat"], t["lon"])) <= UNION_KM
-                              for c in r["celdas"])
+            vista = any(dist_km((c["lat"], c["lon"]), (t["lat"], t["lon"])) <= UNION_KM
+                        for c in r["celdas"])
+            detectadas += vista
+            if not vista:
+                perdidas.append([r["frame"], round(t["lat"], 3), round(t["lon"], 3), t.get("dbz")])
+        for c in r["celdas"]:
+            if (c.get("intensidad") or 0) >= 5 and _etiquetar(c, satelite.get(r["frame"])) == "falso":
+                falsas_fuertes.append([r["frame"], round(c["lat"], 3), round(c["lon"], 3), c.get("dbz")])
     # 3. Error de posición: dónde decía el movimiento de cada tormenta que iba
     # a estar y dónde estuvo esa misma tormenta (mismo número).
     por_frame = {r["frame"]: {t["id"]: t for t in r["tracks"]} for r in regs}
@@ -424,6 +431,8 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
         "llegadas": llegadas, "llegadas_avisadas": avisadas,
         "anticipacion_min": {"mediana": mediana(anticip), "muestras": len(anticip)},
         "primer_error": corrida["errores"][0] if corrida["errores"] else None,
+        "perdidas": perdidas[:200],
+        "falsas_fuertes": falsas_fuertes[:200],
     }
 
 
@@ -493,6 +502,15 @@ def informe(nueva: dict, vieja: dict | None) -> str:
             if b is None and v and k[0] in ("celdas", "celdas_fuertes"):
                 b = 0
             lineas.append(_fila(nombre, a, b if v else None, mejor))
+        if v:
+            # Lo que esta versión pierde y la anterior veía (para revisar a mano).
+            antes = {(x[0], x[1], x[2]) for x in v.get("perdidas") or []}
+            nuevas = [x for x in m.get("perdidas") or [] if (x[0], x[1], x[2]) not in antes]
+            for x in nuevas[:10]:
+                lineas.append(f"    PERDIDA nueva: imagen {x[0]}, {x[1]}, {x[2]}, {x[3]} dBZ")
+            antes_f = {(x[0], x[1], x[2]) for x in v.get("falsas_fuertes") or []}
+            for x in [x for x in m.get("falsas_fuertes") or [] if (x[0], x[1], x[2]) not in antes_f][:10]:
+                lineas.append(f"    FALSA nueva: imagen {x[0]}, {x[1]}, {x[2]}, {x[3]} dBZ")
     t = nueva["totales"]
     tv = vieja["totales"] if vieja else None
     lineas.append("\nTOTAL")
@@ -547,6 +565,7 @@ def main(argv=None) -> int:
     print(("Esta versión" if vieja is None else f"{a.contra} -> esta versión") + ":")
     print(informe(nueva, vieja))
     if a.salida:
+        Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
         Path(a.salida).write_text(json.dumps({"nueva": nueva, "anterior": vieja}, ensure_ascii=False, indent=1),
                                   encoding="utf-8")
     return 1 if nueva["totales"]["errores"] else 0
