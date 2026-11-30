@@ -12,6 +12,7 @@
 - Antes de abrir un PR: `python -m pytest -q` y correr los workflows reales en una copia del repo con `herramientas/emular_workflow.py` (ejecuta los pasos `run:` y sus validaciones; saltea los que necesitan GitHub o red):
   `python herramientas/emular_workflow.py <copia> .github/workflows/climaar-intelligence.yml $(which python) --desde "Conectar RMA10" --hasta "Validar integridad"`
 - Probar siempre los dos casos: con tormenta y **sin actividad** (sin núcleos, nowcast `actividad: false`, sin principal).
+- Cambios de detección o seguimiento (procesador, máscara, seguimiento): correr el banco de pruebas y mostrar sus números contra main antes de unir: `python herramientas/banco_pruebas.py` (casos en `herramientas/banco_pruebas_casos.json`; lo real y lo falso lo dice el satélite guardado). No se une si baja la detección de tormentas reales.
 - Mantener los contratos de archivos JSON que leen la API, Intelligence y `validar_integridad_climaar.py`.
 
 ## Antes de cerrar cualquier punto (auditoría 20/11/2026, `docs/AUDITORIA_2026-11-20.md`)
