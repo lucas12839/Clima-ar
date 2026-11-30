@@ -143,8 +143,8 @@ def altura_haz_km(dist_km, elev_grados=0.5, altura_radar_km=0.1):
     return math.sqrt(dist_km ** 2 + re ** 2 + 2 * dist_km * re * math.sin(e)) - re + altura_radar_km
 
 
-def lluvia_mm_h(dbz: np.ndarray) -> np.ndarray:
-    d = np.clip(np.nan_to_num(dbz, nan=-99.0), None, TOPE_LLUVIA_DBZ)
+def lluvia_mm_h(dbz: np.ndarray, tope: float = TOPE_LLUVIA_DBZ) -> np.ndarray:
+    d = np.clip(np.nan_to_num(dbz, nan=-99.0), None, tope)
     z = np.power(10.0, d / 10.0)
     r = np.power(z / 200.0, 1.0 / 1.6)
     r[d < 15.0] = 0.0          # menos de 15 dBZ: llovizna o nada, no suma
@@ -266,6 +266,8 @@ def analizar_caso(caso, destino: Path, cache: dict):
     fijo_en_punto = float((np.isfinite(nivel) | centro)[punto].mean())
 
     mm, prev, n_ok, malos, cubierto = 0.0, None, 0, 0, 0.0
+    mm53 = 0.0
+    incrementos = []   # (hora, mm de ese tramo)
     max_punto, min45, min50, min55 = -99.0, 0.0, 0.0, 0.0
     mejor = None   # (dbz max en zona, frame)
     serie50 = []
@@ -286,6 +288,8 @@ def analizar_caso(caso, destino: Path, cache: dict):
             r = float(np.nanmean(np.where(punto, lluvia_mm_h(d), np.nan)))
             mm += r * dt / 60.0
             cubierto += dt
+            mm53 += float(np.nanmean(np.where(punto, lluvia_mm_h(d, 53.0), np.nan))) * dt / 60.0
+            incrementos.append((t, r * dt / 60.0))
             dp = np.nan_to_num(d[punto], nan=-99.0)
             pmax = float(dp.max()) if dp.size else -99.0
             if pmax >= 45:
@@ -309,6 +313,14 @@ def analizar_caso(caso, destino: Path, cache: dict):
            "max_dbz": round(max_punto, 1), "min45": int(min45), "min50": int(min50), "min55": int(min55),
            "tipo": caso["tipo"], "fijo_en_punto": round(fijo_en_punto, 2),
            "radar_oficial": oficial, "mascara_png": cache[radar]["con_png"]}
+    # Máximo acumulado en 1, 3 y 6 h (para el corte de "lluvia severa").
+    for horas in (1, 3, 6):
+        mejor_acum = 0.0
+        for i, (t0, _) in enumerate(incrementos):
+            acum = sum(v for t, v in incrementos[i:] if t - t0 < timedelta(hours=horas))
+            mejor_acum = max(mejor_acum, acum)
+        res[f"max_{horas}h_mm"] = round(mejor_acum, 1)
+    res["radar_mm_tope53"] = round(mm53, 1)
     # Persistencia del núcleo >= 50 dBZ (frames seguidos, máximo).
     rach, mx = 0, 0
     for v in serie50:
@@ -338,6 +350,7 @@ def imprimir(r):
     print(f"  medido {r['medido_mm']} mm | radar {r['radar_mm']} mm (x{cociente}) | máx {r['max_dbz']} dBZ"
           f" | min >=45/50/55: {r['min45']}/{r['min50']}/{r['min55']} | {r['cobertura']} % del tiempo con radar"
           f"{' (' + str(r['malos']) + ' malos)' if r['malos'] else ''}")
+    print(f"  máximo en 1/3/6 h: {r['max_1h_mm']}/{r['max_3h_mm']}/{r['max_6h_mm']} mm | con tope 53 dBZ (producción): {r['radar_mm_tope53']} mm")
     if "pico_hora" in r:
         print(f"  pico {r['pico_hora']} {r['pico_dbz']} dBZ | celda>=40 {r['celda40_km2']} km² | >=50 "
               f"{r['celda50_km2']} km² | largo/ancho {r['alargada']} | núcleo>=50 seguido {r['nucleo50_frames_seguidos']} frames")
