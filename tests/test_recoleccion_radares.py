@@ -1,3 +1,4 @@
+from pathlib import Path
 from datetime import datetime, timezone
 
 import recoleccion_radares as rr
@@ -109,3 +110,35 @@ def test_mascaras_recoleccion_faltan_imagenes(tmp_path):
 
     (tmp_path / "RMA4" / "20261124").mkdir(parents=True)
     assert mr.procesar(tmp_path)["RMA4"].startswith("faltan imágenes")
+
+
+def test_mascaras_recoleccion_aire_claro_no_es_eco_fijo(tmp_path):
+    """30/11: el aire claro débil y constante (< 20 dBZ) no entra en la máscara; un eco fijo fuerte sí."""
+    import numpy as np
+    from PIL import Image
+    from datetime import datetime, timedelta, timezone
+
+    import scripts.mascaras_recoleccion as mr
+
+    base = Image.open(Path(__file__).resolve().parents[1] / "herramientas" / "casos_prueba" / "radar_2026-11-20_1750.png")
+    pal, transp = base.getpalette(), base.info["transparency"]
+
+    def idx(dbz):
+        return int(round(64 + (dbz + 15) / 90 * 143))
+
+    carpeta = tmp_path / "RMA4" / "20261124"
+    carpeta.mkdir(parents=True)
+    t0 = datetime(2026, 11, 24, tzinfo=timezone.utc)
+    for i in range(mr.MIN_IMAGENES):
+        a = np.full((60, 60), transp, dtype=np.uint8)
+        a[20:40, 20:40] = idx(10)      # aire claro alrededor del radar, siempre
+        a[5:8, 5:8] = idx(40)          # eco fijo fuerte (edificio, antena)
+        img = Image.fromarray(a, mode="P")
+        img.putpalette(pal)
+        nombre = (t0 + timedelta(minutes=10 * i)).strftime("%Y%m%d%H%M%S")
+        img.save(carpeta / f"{nombre}.png", transparency=transp)
+    mr.procesar(tmp_path, ahora=t0)
+    with Image.open(tmp_path / "RMA4" / "mascara_ecos_fijos.png") as m:
+        m = np.asarray(m) > 0
+    assert m[6, 6]
+    assert not m[30, 30]
