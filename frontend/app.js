@@ -183,16 +183,43 @@ function pintarPrediccion(loc, conCuenta) {
   if (p.confirmada && Array.isArray(p.fuentes)) extra.push("confirmada por " + p.fuentes.map(f => FUENTES_TXT[f] || f).join(", "));
   if (num(p.confianza_pct) !== null) extra.push(`acierta ${fmt(p.confianza_pct)} % de las veces`);
   // Con la cuenta regresiva o "está sobre" a la vista, la frase de tormenta repetía lo mismo.
-  caja.classList.toggle("oculto", !!conCuenta && /^(tormenta|encima)/.test(p.estado || ""));
+  // Bloque 6 (01/12/2026): con el aviso único de lluvia, tampoco se repite la lluvia.
+  const avisoTipo = loc && loc.aviso_llegada && loc.aviso_llegada.tipo;
+  caja.classList.toggle("oculto", !!conCuenta &&
+    (/^(tormenta|encima)/.test(p.estado || "") || (avisoTipo === "lluvia" && /^lluvia/.test(p.estado || ""))));
   caja.dataset.e = p.estado || "sin_datos";
   caja.innerHTML = esc(texto) + (extra.length ? `<small>${esc(extra.join(" · "))}</small>` : "");
+}
+
+// Aviso único de llegada (plan de trabajo 2, bloque 6). Deja abierto el <div class="cuenta-txt">.
+// Por la escala de nombres, la de menos de 35 dBZ se dice podría llegar (sin adjetivo).
+const CLASE_TXT = { fuerte: "Tormenta fuerte", moderada: "Tormenta", debil: "Tormenta" };
+function avisoLlegadaHtml(av, nombre) {
+  const m = num(av.minutos_desde_ahora);
+  const que = av.tipo === "lluvia" ? "Lluvia" : (CLASE_TXT[av.clase] || "Tormenta");
+  const ac = av.acierto;
+  let acierto = "";
+  if (ac && num(ac.de_cada_10) !== null) {
+    acierto = `Acierta ${fmt(ac.de_cada_10)} de cada 10 (medido en vivo, ${fmt(ac.avisos)} avisos` +
+      (av.clase && ac.medido_con === "todas" ? ` de todas las tormentas: todavía hay pocos casos de esta fuerza` : "") + ")";
+  } else {
+    acierto = "Acierto todavía sin medir";
+  }
+  if (m === null || m <= 2) {
+    return `<div class="cuenta-txt"><strong>${esc(que)} llegando ahora a ${esc(nombre)}</strong><br><small>${esc(acierto)}</small>`;
+  }
+  const hora = horaLocal(new Date(Date.now() + m * 60000).toISOString());
+  const titulo = av.tipo === "tormenta" && av.clase === "debil" ? `Podría llegar tormenta a ${nombre}` : `${que} llega a ${nombre}`;
+  const margen = num(av.margen_min) !== null ? ` (± ${fmt(av.margen_min)} min)` : "";
+  return `<div class="cuenta-min"><b>${esc(fmt(m))}</b><span>min</span></div>
+    <div class="cuenta-txt"><strong>${esc(titulo)}</strong><br>cerca de las ${esc(hora)}${esc(margen)}<br><small>${esc(acierto)}</small>`;
 }
 
 function pintarTormenta() {
   const loc = localidadActual();
   const nivel = $("nivelGeneral");
   $("focoNombre").textContent = loc ? loc.nombre : "—";
-  pintarPrediccion(loc, loc && loc.con_datos && (num(loc.minutos_hasta_llegada) !== null || loc.sobre_la_localidad || loc.encima));
+  pintarPrediccion(loc, loc && loc.con_datos && (num(loc.minutos_hasta_llegada) !== null || loc.sobre_la_localidad || loc.encima || !!loc.aviso_llegada));
   if (!loc || !loc.con_datos) {
     nivel.dataset.n = "0"; nivel.textContent = "Sin datos"; $("foco").dataset.n = "0";
     $("resumenLocal").textContent = "Todavía no hay análisis para esta localidad.";
@@ -215,8 +242,13 @@ function pintarTormenta() {
 
   const min = num(loc.minutos_hasta_llegada);
   const caja = $("llegada");
-  // 30/11/2026: "0 min para que llegue" cuando ya está encima no se entendía.
-  if (min !== null && min > 2) {
+  const av = loc.aviso_llegada;
+  // Plan 2, bloque 6 (01/12/2026): un solo aviso de llegada, con su acierto medido en vivo.
+  if (av && !loc.sobre_la_localidad && !loc.encima) {
+    caja.innerHTML = avisoLlegadaHtml(av, loc.nombre) +
+      (loc.resumen_al_llegar && av.tipo === "tormenta" ? `<span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
+    caja.classList.remove("oculto");
+  } else if (min !== null && min > 2) {
     const hora = new Date(Date.now() + min * 60000);
     caja.innerHTML = `<div class="cuenta-min"><b>${esc(fmt(min))}</b><span>min</span></div>
       <div class="cuenta-txt">para que llegue a ${esc(loc.nombre)}<br><strong>cerca de las ${esc(horaLocal(hora.toISOString()))}</strong>` +

@@ -326,6 +326,36 @@ MARGEN_LLEGADA_KM = 10.0
 LLEGADAS_PENDIENTES_MAX = 40
 
 
+# Aviso único de llegada (plan de trabajo 2, bloque 6, 01/12/2026). La fuerza
+# de la tormenta que llega es lo que más cambia el acierto (medido en
+# noviembre con la cuenta por flujo óptico: 40 dBZ o más acertó 6 de 10, menos
+# de 35 dBZ 1 de 4). Se cuenta en vivo para el 5b, que es lo que se ve.
+CORTE_FUERTE_DBZ = 40.0
+CORTE_MODERADA_DBZ = 35.0
+AVISO_GRADO_ZONA = ("probable", "hasta_10km")   # la llegada que se ve
+LLEGADA_ERRORES_MAX = 300
+
+
+def dbz_al_llegar(pronostico: dict | None, eta: float | None) -> float | None:
+    """Lo más fuerte que el 5b pronostica sobre la localidad desde la llegada."""
+    if eta is None or not isinstance(pronostico, dict):
+        return None
+    vals = []
+    for p in (10, 20, 30, 60):
+        if p >= eta:
+            try:
+                vals.append(float((pronostico.get(f"{p}min") or {}).get("dbz")))
+            except (TypeError, ValueError):
+                continue
+    return round(max(vals), 1) if vals else None
+
+
+def clase_tormenta(dbz: float | None) -> str | None:
+    if dbz is None:
+        return None
+    return "fuerte" if dbz >= CORTE_FUERTE_DBZ else "moderada" if dbz >= CORTE_MODERADA_DBZ else "debil"
+
+
 def primera_llegada(picos: dict[int, dict[str, float]], loc: str, umbral: float) -> int | None:
     for p in PLAZOS_LLEGADA:
         if p in picos and picos[p].get(loc, 0.0) >= umbral:
@@ -360,10 +390,15 @@ def verificar_llegadas(verif: dict, radar_dt: datetime, obs: dict[str, dict[str,
             continue
         if desde - timedelta(minutes=TOLERANCIA_VERIF_MIN) <= radar_dt <= hasta + timedelta(minutes=TOLERANCIA_VERIF_MIN):
             vistos = p.setdefault("visto", {})
+            primera = p.setdefault("primera", {})
             for z, por_loc in obs.items():
                 for loc, dbz in por_loc.items():
                     clave = f"{z}|{loc}"
                     vistos[clave] = max(vistos.get(clave, 0.0), round(float(dbz), 1))
+                    if z == AVISO_GRADO_ZONA[1]:
+                        for fen, umbral in (("lluvia", UMBRAL_LLUVIA), ("tormenta", UMBRAL_TORMENTA)):
+                            if dbz >= umbral and f"{fen}|{loc}" not in primera:
+                                primera[f"{fen}|{loc}"] = iso(radar_dt)
             p["imagenes"] = p.get("imagenes", 0) + 1
         if radar_dt > hasta + timedelta(minutes=TOLERANCIA_VERIF_MIN):
             if p.get("imagenes", 0) >= 5:   # al menos 5 de las 7 imágenes de la hora
@@ -376,6 +411,20 @@ def verificar_llegadas(verif: dict, radar_dt: datetime, obs: dict[str, dict[str,
                                 aviso = minutos is not None
                                 acc = tot.setdefault(f"{fen}|{g}|{z}", [0, 0, 0, 0])
                                 acc[0 if aviso and llego else 1 if aviso else 2 if llego else 3] += 1
+                                if not aviso or (g, z) != AVISO_GRADO_ZONA:
+                                    continue
+                                # Bloque 6: acierto por fuerza y error de la hora de lo que se ve.
+                                clase = (p.get("clase") or {}).get(loc) if fen == "tormenta" else None
+                                if clase:
+                                    acc = tot.setdefault(f"{fen}|{g}|{z}|{clase}", [0, 0, 0, 0])
+                                    acc[0 if llego else 1] += 1
+                                vista = parse_utc((p.get("primera") or {}).get(f"{fen}|{loc}"))
+                                emitido = parse_utc(p.get("emitido_utc"))
+                                if llego and vista is not None and emitido is not None:
+                                    err = round((vista - (emitido + timedelta(minutes=float(minutos)))).total_seconds() / 60.0, 1)
+                                    errs = verif.setdefault("llegadas_error_min", {}).setdefault(fen, [])
+                                    errs.append(err)
+                                    del errs[:-LLEGADA_ERRORES_MAX]
             continue
         quedan.append(p)
     verif["llegadas_pendientes"] = quedan[-LLEGADAS_PENDIENTES_MAX:]
@@ -387,6 +436,21 @@ def resumen_llegadas(verif: dict) -> dict[str, Any]:
         salida[clave] = {"deteccion_pct": round(100 * a / (a + c), 1) if a + c else None,
                          "falsas_alarmas_pct": round(100 * b / (a + b), 1) if a + b else None,
                          "llegadas": a + c, "avisos": a + b}
+    return salida
+
+
+def resumen_hora_llegadas(verif: dict) -> dict[str, Any]:
+    """Error de la hora de llegada que se ve (minutos, + = llegó más tarde): mediana y
+    el margen que cubre 8 de cada 10 llegadas."""
+    salida = {}
+    for fen, errs in sorted((verif.get("llegadas_error_min") or {}).items()):
+        if not errs:
+            continue
+        orden = sorted(errs)
+        med = orden[len(orden) // 2]
+        resto = sorted(abs(e - med) for e in errs)
+        salida[fen] = {"casos": len(errs), "error_mediano_min": med,
+                       "margen_80_min": resto[min(len(resto) - 1, int(math.ceil(0.8 * len(resto))) - 1)]}
     return salida
 
 
@@ -950,7 +1014,12 @@ def ejecutar(ahora: datetime | None = None) -> dict[str, Any]:
                 verif.setdefault("llegadas_pendientes", []).append({
                     "emitido_utc": iso(ahora), "radar_utc": radar_ts, "edad_radar_min": edad,
                     "desde_utc": iso(ahora), "hasta_utc": iso(ahora + timedelta(minutes=60)),
-                    "pronostico": llegada_loc})
+                    "pronostico": llegada_loc,
+                    "clase": {k: c for k, c in (
+                        (k, clase_tormenta(dbz_al_llegar(
+                            (locs.get(k) or {}).get("pronostico_desde_ahora"),
+                            (((v.get("tormenta") or {}).get(AVISO_GRADO_ZONA[0]) or {}).get(AVISO_GRADO_ZONA[1])))))
+                        for k, v in llegada_loc.items()) if c}})
         # Guardar los pronósticos para las próximas horas de imagen (cada 10 min).
         if campos:
             base = radar_dt
@@ -1010,6 +1079,7 @@ def ejecutar(ahora: datetime | None = None) -> dict[str, Any]:
     salida["validacion_automatica"] = {
         "resumen": verif["resumen"],
         "llegadas_proxima_hora": verif["resumen_llegadas"],
+        "hora_llegada": resumen_hora_llegadas(verif),
         "nota": "'hoy' = imagen vieja tal como llegó; 'capas' = nowcast en capas. CSI más alto = mejor.",
     }
     salida["_verificacion"] = verif

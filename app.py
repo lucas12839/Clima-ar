@@ -3074,6 +3074,8 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             "minutos_hasta_llegada": _num(
                 datos.get("minutos_hasta_llegada"), 0
             ),
+            # Plan 2, bloque 6: el aviso único de llegada con su acierto medido.
+            "aviso_llegada": datos.get("aviso_llegada"),
             # El tiempo ahora en esa localidad (24/11/2026): antes la página
             # mostraba el de Bahía para todas.
             "tiempo_actual": _tiempo_actual(loc),
@@ -3108,6 +3110,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             salida[-1]["minutos_hasta_llegada"] = None
             salida[-1]["resumen_al_llegar"] = None
             salida[-1]["al_llegar"] = None
+            salida[-1]["aviso_llegada"] = None
             salida[-1]["encima"] = "tormenta" if estado == "encima_tormenta" else "lluvia"
 
     return salida

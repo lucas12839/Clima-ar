@@ -96,3 +96,29 @@ controlar con los casos nuevos).
 
 El movimiento en sí no se cambia: la edad no cambia el error, y el error de las grandes viene de
 que su centro salta, no de la velocidad.
+
+## Bloque 6: un solo aviso de llegada (01/12/2026)
+
+**Qué se ve hoy.** Desde el 20/11 la llegada que muestra la página sale del pronóstico en capas (5b:
+tormenta o lluvia a 10 km o menos de la localidad, grado "probable"), no de la cuenta por flujo óptico
+que repite el medidor (`herramientas/medidor_anticipacion.py`). El 5b se controla solo en vivo
+(`validacion_automatica.llegadas_proxima_hora`): tormenta, 579 avisos, 6 de cada 10 se cumplieron;
+lluvia, 1.102 avisos, 7 de cada 10.
+
+**Qué cambia el acierto** (noviembre, cuenta por flujo óptico, 3.588 imágenes, contado desde que el
+aviso se pudo ver en la página): la fuerza de lo que llega. Tormenta que llega con 40 dBZ o más: 61 %
+de 64 avisos, ~20 min de aviso real; 35 a 40 dBZ: 45 % de 80, ~10 min; menos de 35: 26 % de 434, ~20
+min. Lo que el radar pone a 20 min o menos se ve en la página cuando ya está llegando (el radar viene
+con ~20 min de atraso). Pedir que el aviso se repita en dos imágenes seguidas baja las falsas alarmas
+(74 % → 53 %) pero avisa muchas menos llegadas (52 % → 30 %): no entra. Esconder las de menos de 35
+dBZ: falsas 74 % → 55 %, avisadas 52 % → 28 %: no entra (decisión de Lucas: se muestran todas, cada una
+con su acierto).
+
+**Cambio.**
+1. `nowcast_capas.py`: cada aviso del 5b guarda la fuerza de la tormenta que llega (fuerte 40+ dBZ,
+   moderada 35-40, débil) y la verificación en vivo cuenta el acierto de cada fuerza y el error de la
+   hora de llegada (`validacion_automatica.hora_llegada`).
+2. `motor_decision_climaar.py`: un solo aviso por localidad (`aviso_llegada`): tormenta, si no lluvia,
+   con minutos desde ahora y el acierto medido en vivo. El de su fuerza recién con 30 avisos; antes, el
+   de todas las tormentas, y se aclara. El margen de la hora, también con 30 casos.
+3. La página muestra ese aviso y no repite la frase de lluvia o tormenta.
