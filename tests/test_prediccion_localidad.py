@@ -158,3 +158,11 @@ def test_api_recalcula_minutos_y_vence(tmp_path, monkeypatch):
     assert app._prediccion_por_localidad() == {}
     locs = app._localidades_resumen()
     assert all(l["prediccion"]["estado"] == "sin_datos" for l in locs)
+
+
+def test_encima_con_radar_atrasado_lo_dice():
+    p = predecir(campo_con_eco(150, 100, 45), edad=10.0)
+    assert p["texto"] == "Tormenta sobre Bahía Blanca en este momento"
+    p = predecir(campo_con_eco(150, 100, 45), edad=58.0)
+    assert p["texto"] == "Tormenta sobre Bahía Blanca según el radar de hace 58 min"
+

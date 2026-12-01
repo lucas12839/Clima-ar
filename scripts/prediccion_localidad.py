@@ -217,10 +217,17 @@ def predecir(nombre: str, puntos: list[dict[str, float]], edad: float, km_px: fl
     def encima(p):
         return p is not None and p["t"] - edad <= 0
 
+    # 01/12/2026: con el radar atrasado, "en este momento" es una cuenta (dónde
+    # estaría ahora lo que se vio hace N min), no algo visto: se dice así.
+    def ahora_txt(que: str) -> str:
+        if edad <= EDAD_CONFIRMAR_MAX_MIN:
+            return f"{que} sobre {nombre} en este momento"
+        return f"{que} sobre {nombre} según el radar de hace {int(round(edad))} min"
+
     if encima(llegada_t):
-        return {**base, "estado": "encima_tormenta", "texto": f"Tormenta sobre {nombre} en este momento"}
+        return {**base, "estado": "encima_tormenta", "texto": ahora_txt("Tormenta")}
     if encima(llegada_l) and llegada_t is None:
-        return {**base, "estado": "encima_lluvia", "texto": f"Lluvia sobre {nombre} en este momento"}
+        return {**base, "estado": "encima_lluvia", "texto": ahora_txt("Lluvia")}
     if not hay_movimiento and llegada_l is None:
         # Sin movimiento medido solo se mira la localidad: si hay ecos lejos no se sabe hacia dónde van.
         return {**base, "estado": "sin_movimiento",
