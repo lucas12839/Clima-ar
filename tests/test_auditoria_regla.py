@@ -101,3 +101,26 @@ def test_tormenta_que_llega_necesita_rayos_en_camino():
     assert md.rayos_en_camino(rayos, -38.7176, -62.2654, 10.0, 30.0) == 1        # llega en 30 min: 50 km
     viejo = {"actualizado_utc": vf.iso(ahora - timedelta(minutes=45)), "rayos": rayos["rayos"]}
     assert md.rayos_en_camino(viejo, -38.7176, -62.2654, 10.0, 30.0) is None      # rayos sin dato al día
+
+
+def test_viento_un_solo_dato_arriba_y_en_la_tarjeta():
+    # 01/12/2026 19:12: arriba 15 km/h (modelo) y en la tarjeta 38 / 82 km/h (estaciones, de otra hora).
+    item = {"tiempo_actual": {"viento_vel": 43.0, "rafagas": 69.0,
+                              "fuentes": {"viento": "Bahía Blanca Centro (hace 11 min)",
+                                          "rafagas": "Bahía Blanca Centro (hace 11 min)"}},
+            "fenomenos": {"viento": {"fuente": "estaciones", "cuando": "ahora", "grado": 3, "categoria": "fuerte",
+                                     "viento_kmh": 38, "rafaga_kmh": 82}}}
+    app._viento_mismo_dato(item)
+    v = item["fenomenos"]["viento"]
+    assert (v["viento_kmh"], v["rafaga_kmh"], v["grado"]) == (43.0, 69.0, 2)
+    # Sin lectura reciente: la tarjeta no muestra un número viejo.
+    item["tiempo_actual"] = {"viento_vel": None, "fuentes": {}, "viento_sin_medicion": "sin medición reciente de las estaciones"}
+    app._viento_mismo_dato(item)
+    assert item["fenomenos"]["viento"]["rafaga_kmh"] is None
+
+
+def test_bcp_vale_25_minutos():
+    from scripts.estaciones import frescura
+    ahora = vf.datetime.now(vf.timezone.utc)
+    assert frescura.es_fresca(ahora - timedelta(minutes=17), "bcp", ahora)
+    assert not frescura.es_fresca(ahora - timedelta(minutes=26), "bcp", ahora)

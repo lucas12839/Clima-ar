@@ -332,6 +332,7 @@ function cifrasFenomeno(k, f, loc) {
     const est = /medida en (.+)$/.exec(f.razon || "");
     if (est && /estaciones/.test(f.fuente || "")) det.push(`Medido en ${nombreEstacion(est[1])}`);
     if (num(f.viento_kmh) !== null) det.push(`Viento medio: ${fmt(f.viento_kmh)} km/h`);
+    if (/sin medición reciente/.test(f.razon || "")) det.push("Sin medición reciente de las estaciones");
     if (llega && num(llega.rafaga_kmh) > num(f.rafaga_kmh || 0) && minLlega !== null) det.push(`Cuando llegue la tormenta: ráfagas de ~${fmt(llega.rafaga_kmh)} km/h`);
   } else if (k === "granizo") {
     const m = /(\d+)\s*dBZ/.exec(f.razon || "");
@@ -395,7 +396,8 @@ function pintarVivo() {
   const [t, donde] = tiempoLocal();
   const dir = punto(t.viento_dir);
   $("ahoraCorto").textContent = t.disponible && num(t.temperatura) !== null
-    ? `${donde}: ${fmt(t.temperatura)} °C · viento ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}` : "";
+    ? `${donde}: ${fmt(t.temperatura)} °C · ` + (num(t.viento_vel) !== null
+      ? `viento ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}` : `viento ${t.viento_sin_medicion || "sin dato"}`) : "";
 }
 
 /* Plan 2, bloque 11: el único resumen de aciertos (verificador). Solo números medidos. */

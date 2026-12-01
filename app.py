@@ -2929,6 +2929,12 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
             fuentes["rafagas"] = etiqueta({"estacion": v.get("rafaga_estacion") or v.get("estacion"),
                                            "km": v.get("rafaga_km", v.get("km")),
                                            "utc": v.get("rafaga_utc") or v.get("utc")})
+    elif loc.get("estaciones_viento"):
+        # Datos sin cruzar (01/12/2026): una localidad con anemómetros propios no muestra
+        # el viento del modelo como si fuera el de ahora (arriba decía 15 km/h del modelo y
+        # la tarjeta 38 km/h medidos). Sin medición reciente, se dice eso.
+        salida["viento_vel"] = salida["viento_dir"] = salida["rafagas"] = None
+        salida["viento_sin_medicion"] = "sin medición reciente de las estaciones"
     else:
         salida["viento_vel"] = modelo.get("viento_vel")
         salida["viento_dir"] = modelo.get("viento_dir")
@@ -3006,6 +3012,40 @@ def _aviso_con_acierto(av: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
                          "de_cada_10": r.get("de_cada_10"), "medido_con": "verificador",
                          "anticipacion_mediana_min": r.get("anticipacion_mediana_min")}
     return av
+
+
+def _viento_mismo_dato(item: dict[str, Any]) -> None:
+    """Un solo dato de viento por localidad (01/12/2026, 19:12: arriba "15 km/h" del modelo
+    y en la tarjeta "ráfagas 82 km/h, medio 38" de las estaciones, de otra hora).
+
+    Si la tarjeta de viento sale de las estaciones, sus números son los MISMOS que muestra
+    "el tiempo ahora" (misma estación, misma lectura, edad calculada al mirar). Si ya no
+    hay una lectura reciente, la tarjeta no muestra un número viejo: lo dice."""
+    v = (item.get("fenomenos") or {}).get("viento")
+    t = item.get("tiempo_actual") or {}
+    if not isinstance(v, dict) or v.get("fuente") != "estaciones" or v.get("cuando") not in (None, "ahora"):
+        return
+    fuentes = t.get("fuentes") or {}
+    if "viento" in fuentes or "rafagas" in fuentes:
+        v["viento_kmh"] = t.get("viento_vel") if "viento" in fuentes else None
+        v["rafaga_kmh"] = t.get("rafagas") if "rafagas" in fuentes else None
+        origen = fuentes.get("rafagas") or fuentes.get("viento")
+        if v["rafaga_kmh"] is not None:
+            v["razon"] = f"ráfaga de {_num(v['rafaga_kmh'], 0):.0f} km/h medida en {origen}"
+        try:
+            if str(BASE_DIR / "scripts") not in sys.path:
+                sys.path.insert(0, str(BASE_DIR / "scripts"))
+            import indices_fenomenos as fen
+            # La misma regla de la tarjeta (indices_fenomenos.viento_por_estaciones).
+            ev = fen.viento_por_estaciones({"rafaga_max_kmh": v.get("rafaga_kmh"),
+                                            "viento_max_kmh": v.get("viento_kmh")}) or {}
+            if ev.get("grado") is not None and not str(v.get("razon") or "").startswith("frente"):
+                v["grado"], v["categoria"] = ev["grado"], ev.get("categoria", v.get("categoria"))
+        except Exception:
+            pass
+    else:
+        v["viento_kmh"] = v["rafaga_kmh"] = None
+        v["razon"] = "sin medición reciente de las estaciones"
 
 
 def _con_acierto_sobre(sobre: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
@@ -3196,6 +3236,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             },
         })
         salida[-1]["aviso_llegada"] = _aviso_con_acierto(salida[-1]["aviso_llegada"], aciertos)
+        _viento_mismo_dato(salida[-1])
         # 01/12/2026 (Tornquist, 02:06): la frase decía "Lluvia sobre Tornquist en
         # este momento" y la cuenta regresiva, "60 min para que llegue". Si el
         # radar ya mide lluvia o tormenta encima (la regla de la frase), no hay

@@ -4,7 +4,12 @@ Una sola regla para todo ClimaAR (auditoría del 20/11/2026): antes todas las
 redes usaban 15 min, y las estaciones del SMN (miden una vez por hora y el
 dato llega 20-25 min tarde) nunca entraban, ni siquiera Bahía Blanca Aero.
 
-- bcp:  miden cada minuto y publican al instante -> 15 min.
+- bcp:  medido el 01/12/2026 (Bahía Blanca Centro, 29/11 a 01/12): publican una
+        lectura cada 6 min (mediana; 10 el 90 % de las veces, hasta 16). La
+        cadena la levanta con 2 a 7 min de edad y la página se actualiza cada
+        ~10 min: el último dato puede tener ~24 min cuando se mira -> 25 min.
+        Con 15 min la página pasaba al modelo a cada rato y mostraba un viento
+        (15 km/h) distinto del medido en la tarjeta (38 km/h).
 - cwop: transmiten cada ~10 min -> 20 min.
 - smn:  parte horario; llega 20-25 min después de la hora y algunas
         estaciones son cada 3 h -> 90 min.
@@ -18,7 +23,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-LIMITE_EDAD_MIN: dict[str, float] = {"bcp": 15.0, "cwop": 20.0, "smn": 90.0, "sazb": 75.0}
+LIMITE_EDAD_MIN: dict[str, float] = {"bcp": 25.0, "cwop": 20.0, "smn": 90.0, "sazb": 75.0}
 LIMITE_POR_DEFECTO_MIN = 15.0
 # Más de un día sin datos: la estación está fuera de servicio (se informa aparte).
 SIN_DATOS_MIN = 24 * 60.0
