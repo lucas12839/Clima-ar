@@ -262,6 +262,9 @@ def lluvia_por_estaciones(sup: dict[str, Any]) -> dict[str, Any] | None:
 # --------------------------------------------------------------------------
 # Viento
 # --------------------------------------------------------------------------
+SEGUNDA_FUENTE_DBZ = 26.19   # corte de tormenta (escala corregida): el radar confirma el severo
+
+
 def grado_viento_kmh(kmh: float | None) -> int:
     if kmh is None or kmh < VIENTO_DEBIL_KMH:
         return 0
@@ -299,6 +302,12 @@ def viento_por_estaciones(sup: dict[str, Any]) -> dict[str, Any] | None:
             grado = g_medio
             razones.append(f"viento de {medio:.0f} km/h medido{donde('viento_estacion')}")
     confirmado = True
+    # "Severo" solo con dos fuentes (plan 2, bloque 7): una ráfaga severa de una sola
+    # estación, sin otra que mida viento fuerte, es "posible severo" (01/12/2026: 92 km/h
+    # en Centro con 53 en Grünbein y 42 de viento medio en el aeropuerto).
+    if grado == 4 and rafaga is not None and rafaga >= VIENTO_SEVERO_KMH and not (sup.get("otras_con_viento_fuerte") or 0):
+        confirmado = False
+        razones.append("una sola estación lo mide: posible severo")
     if sup.get("frente_de_rafagas") and grado < 3:
         grado = 3
         confirmado = False
@@ -689,6 +698,16 @@ def evaluar(
         ev_vr = None
     if est_lluvia is not None:
         ahora["lluvia"] = _mejor(ahora["lluvia"], est_lluvia)
+    # Segunda fuente para el severo de una sola estación: una tormenta sobre la ciudad en
+    # el radar (eco de 26,2 dBZ o más, el corte de tormenta), el eco en arco o rayos.
+    if (est_viento is not None and est_viento["grado"] == 4 and not est_viento["confirmado"]
+            and any("una sola estación" in r for r in est_viento["razones"])):
+        dbz_ciudad = numero(radar.get("dbz_ciudad")) if hay_radar else None
+        if (dbz_ciudad is not None and dbz_ciudad >= SEGUNDA_FUENTE_DBZ) or ev_vr or ev_rayos["grado"] > 0:
+            extra = {k: est_viento[k] for k in ("rafaga_kmh", "viento_kmh") if k in est_viento}
+            est_viento = _evaluacion("viento", 4, "estaciones",
+                                     [r for r in est_viento["razones"] if "una sola estación" not in r],
+                                     True, extra)
     viento_opciones = [o for o in (est_viento, mod_viento, ev_vr) if o is not None]
     ahora["viento"] = _mejor(*viento_opciones) if viento_opciones else dict(nada["viento"])
     if hay_radar:

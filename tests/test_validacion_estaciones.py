@@ -86,3 +86,16 @@ def test_controlar_descarta_el_viento_que_no_representa(tmp_path, monkeypatch):
     assert es[0]["validacion"]["viento_kmh"] == "no_representativa"
     assert any("no representa" in a["motivo"] for a in anot)
 
+
+
+def test_rafaga_de_mas_contra_el_viento_medio_oficial():
+    from scripts.estaciones import senales_superficie as ss
+    es = [{"nombre": "BAHIA BLANCA CENTRO", "lat": CENTRO[0], "lon": CENTRO[1], "red": "bcp", "utc": AHORA.isoformat(),
+           "viento_kmh": 42.0, "rafaga_kmh": 92.0},
+          {"nombre": val.REFERENCIA, "lat": AERO[0], "lon": AERO[1], "red": "smn", "utc": AHORA.isoformat(),
+           "viento_kmh": 42.5}]
+    anot = ss.controlar(es, {}, AHORA)
+    assert es[0]["rafaga_kmh"] is None and any("sin confirmar" in a["motivo"] for a in anot)
+    es[0].update(rafaga_kmh=69.0, descartes={})
+    ss.controlar(es, {}, AHORA)
+    assert es[0]["rafaga_kmh"] == 69.0          # 1,6 veces: normal

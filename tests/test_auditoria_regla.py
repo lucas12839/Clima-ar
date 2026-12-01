@@ -124,3 +124,21 @@ def test_bcp_vale_25_minutos():
     ahora = vf.datetime.now(vf.timezone.utc)
     assert frescura.es_fresca(ahora - timedelta(minutes=17), "bcp", ahora)
     assert not frescura.es_fresca(ahora - timedelta(minutes=26), "bcp", ahora)
+
+
+def test_viento_severo_de_una_sola_estacion_es_posible():
+    import indices_fenomenos as fen
+    sola = fen.viento_por_estaciones({"rafaga_max_kmh": 92.0, "viento_max_kmh": 42.0, "otras_con_viento_fuerte": 0})
+    assert sola["grado"] == 4 and sola["confirmado"] is False and sola["categoria"] == "posible severo"
+    dos = fen.viento_por_estaciones({"rafaga_max_kmh": 92.0, "viento_max_kmh": 42.0, "otras_con_viento_fuerte": 1})
+    assert dos["confirmado"] is True and dos["categoria"] == "severo"
+    # Fuerte (no severo) no necesita segunda fuente.
+    assert fen.viento_por_estaciones({"rafaga_max_kmh": 75.0, "otras_con_viento_fuerte": 0})["confirmado"] is True
+
+
+def test_viento_severo_de_una_estacion_lo_confirma_el_radar_o_los_rayos():
+    import indices_fenomenos as fen
+    sin = fen.evaluar(radar={"dbz_ciudad": 5.0}, superficie={"rafaga_max_kmh": 92.0, "viento_max_kmh": 42.0})
+    assert sin["fenomenos"]["viento"]["categoria"] == "posible severo"
+    con = fen.evaluar(radar={"dbz_ciudad": 36.0}, superficie={"rafaga_max_kmh": 92.0, "viento_max_kmh": 42.0})
+    assert con["fenomenos"]["viento"]["categoria"] == "severo"
