@@ -807,7 +807,9 @@ function pintarRayos(finSeg) {
 function medirMira() {
   if (!sat.m || sat.finRayos == null) return;
   const c = sat.m.getCenter(), centro = [c.lat, c.lng];
-  const n = rayosHasta(sat.finRayos).filter(r => distKm(centro, [r[0], r[1]]) <= MIRA_KM).length;
+  // Con muchas tormentas los rayos vienen agrupados: [lat, lon, seg, cantidad].
+  const n = rayosHasta(sat.finRayos).filter(r => distKm(centro, [r[0], r[1]]) <= MIRA_KM)
+    .reduce((s, r) => s + (num(r[3]) || 1), 0);
   const area = Math.PI * MIRA_KM * MIRA_KM;
   $("miraDato").textContent = n
     ? `${n} rayo${n > 1 ? "s" : ""} a ${MIRA_KM} km · ${fmt(n / area * 100, 1)} por 100 km² (10 min)`
@@ -844,7 +846,7 @@ async function cargarSatelite() {
     const masNuevo = sat.datosRayos.reduce((m, r) => Math.max(m, r[2]), 0);
     const finImagen = ultima ? Date.parse(ultima.hora_utc) / 1000 : 0;
     pintarRayos(Math.max(masNuevo, finImagen) || Date.now() / 1000);
-    const n = rayosHasta(sat.finRayos).length;
+    const n = rayosHasta(sat.finRayos).reduce((s, r) => s + (num(r[3]) || 1), 0);
     $("satHora").textContent = ultima
       ? `Imagen del satélite de las ${horaLocal(ultima.hora_utc)} · ${n ? n + " rayos en los últimos 10 min" : "sin rayos en los últimos 10 min"}`
       : "El satélite no está disponible en este momento.";

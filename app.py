@@ -3544,8 +3544,11 @@ def _rayos_recientes() -> dict[str, Any]:
     for r in lista or []:
         if isinstance(r, (list, tuple)) and len(r) >= 3:
             t = _num(r[2], 0)
+            # 01/12/2026: con muchas tormentas los rayos se guardan agrupados
+            # ([lat, lon, seg, cantidad]); cada uno cuenta su cantidad.
+            n = _num(r[3], 0) if len(r) > 3 else 1
             if t is not None and t <= ahora + 60:
-                seg.append(ahora - t)
+                seg.extend([ahora - t] * int(max(1, n or 1)))
     actualizado = parse_iso(datos.get("actualizado_utc")) if isinstance(datos, dict) else None
     edad = (
         round((datetime.now(timezone.utc) - actualizado).total_seconds() / 60.0, 1)
