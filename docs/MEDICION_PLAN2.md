@@ -70,3 +70,29 @@ Límites: el banco corre sin satélite (no hay acceso al histórico de GOES desd
 celdas falsas son las del caso "satélite caído". El 27/11 una de las 3 llegadas del banco se avisó
 con 20 min en vez de 30 (la anticipación del banco sale del movimiento de cada tormenta; el aviso
 de la página usa el flujo óptico, que no cambia).
+
+## Bloque 5: movimiento (01/12/2026)
+
+`herramientas/medir_error_movimiento.py` repite 9 días de noviembre (1, 3, 5, 12, 13, 20, 27, 28 y 30)
+imagen por imagen con el movimiento de producción y compara dónde se pronosticó cada tormenta con
+dónde estuvo de verdad la misma tormenta (con el seguimiento del bloque 4).
+
+| Plazo | Casos | Error mediano | 8 de cada 10 casos, a menos de |
+| --- | --- | --- | --- |
+| 10 min | 8.525 | 4,7 km | 11,1 km |
+| 20 min | 7.216 | 8,9 km | 17,9 km |
+| 30 min | 6.142 | 12,2 km | 23,5 km |
+
+Por tipo (error mediano a 10 / 20 / 30 min): chicas (menos de ~50 km²) 5,1 / 10,1 / 13,4 km;
+medianas 3,7 / 7,2 / 10,9 km; grandes 6,0 / 9,8 / 13,0 km (su centro salta cuando cambian de
+forma). La edad casi no cambia nada (1-2 imágenes: 12,9 km a 30 min; 6 o más: 12,1 km), así que
+no se ajusta por edad. Hasta 100 km del radar: 12,3 km a 30 min; más lejos: 12,2 km.
+
+Cambio: el margen de lugar de cada tormenta (`incertidumbre_km`, el que llega a la página) pasa de
+un número fijo por plazo a la mediana medida para su tamaño. Con el número fijo, la tormenta quedaba
+adentro del margen entre el 39 % (grandes, 10 min) y el 65 % (medianas, 30 min) de las veces; ahora,
+en el 50 % para todos los tamaños y plazos (es la misma muestra con la que se midió: se va a
+controlar con los casos nuevos).
+
+El movimiento en sí no se cambia: la edad no cambia el error, y el error de las grandes viene de
+que su centro salta, no de la velocidad.
