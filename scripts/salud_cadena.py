@@ -163,7 +163,9 @@ def estado_fuentes(ahora: datetime) -> dict[str, dict[str, Any]]:
     c13 = _dato(goes, ("sincronizacion", "productos", "abi_c13", "hora_satelite_utc"))
     poner("Satélite GOES-19 (nubes)", "satelite", c13, LIMITE_SATELITE_MIN)
     rayos = leer(DATA / "goes19/rayos_mapa.json") or {}
-    glm_ok = _dato(goes, ("glm", "status")) in (None, "ok")
+    # "sin_actividad" = el archivo del satélite se leyó y no hay rayos en la zona:
+    # la fuente sirve (01/12/2026: daba "rayos caídos" en cada rato sin rayos).
+    glm_ok = _dato(goes, ("glm", "status")) in (None, "ok", "sin_actividad")
     poner("Rayos GOES-19", "rayos", rayos.get("actualizado_utc") if glm_ok else None, LIMITE_RAYOS_MIN)
 
     sazb = leer(DATA / "sazb/status.json") or {}
