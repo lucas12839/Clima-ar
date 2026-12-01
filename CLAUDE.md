@@ -25,5 +25,15 @@
 - Nada nuevo se calcula para tirarlo: si nadie lo lee o no se guarda, no va.
 - Descarga corta (`fetch-depth: 1`), Python 3.12, versiones fijas en `requirements.txt`, JSON grandes compactos.
 
+## Regla para todo lo que se muestra (plan de trabajo 2, 01/12/2026)
+La página es simple y el trabajo va por dentro. Cada cosa que se muestra cumple:
+1. **Criterio escrito:** qué fuentes usa, qué cortes y por qué (razón física), en el docstring del programa.
+2. **Fundamento medido:** su acierto sale de `scripts/verificador.py` (verificador único → `data/ia/verificador/resumen.json`). Con menos de 30 casos dice "sin medir"; con 6 de cada 10 o menos, "posible". Nunca un número sin medir.
+3. **Más de una fuente:** una sola regla no decide (por ejemplo, el ambiente del modelo pesa solo si el satélite o el radar ven algo).
+4. **Decisión con el último dato:** cada aviso sabe de qué hora es cada dato; un dato viejo o fuentes que se contradicen no se informan como ciertos.
+5. **Página simple:** arriba, qué llega, a qué hora y con qué acierto; lo técnico, detrás de "ver más".
+
+Todo aviso nuevo que se muestre se registra en el verificador (`dichos()`), con su regla de "qué pasó" escrita, en el mismo PR.
+
 ## Ciclo
 detector → `probar-radar-smn.yml` (captura, dBZ, seguimiento) → `climaar-intelligence.yml` (nowcast, georreferenciación, evolución, fusión, Storm Engine, decisión, integridad) → `climaar-calidad.yml`.

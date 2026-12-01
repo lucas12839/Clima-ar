@@ -71,6 +71,7 @@ ARCHIVOS_CICLO = (
     "ia/estado_meteorologico.json",
     "ia/goes19_intelligence.json",
     "radar/radar_nowcast.json",
+    "ia/verificador/estado.json",
 )
 
 
@@ -437,6 +438,15 @@ def revisar(ahora: datetime | None = None, latido: str | None = None,
         if edad_cal is None or edad_cal > 3 * 24 * 60:
             alertas.append("La calibración de la lluvia con el SMN no corre hace más de 3 días "
                            "(climaar-calibracion.yml).")
+
+    # Verificador único (plan 2, bloque 11): corre en cada ciclo ---------------
+    verif = leer(DATA / "ia/verificador/resumen.json")
+    if isinstance(verif, dict):
+        edad_v = frescura.edad_min(verif.get("generado_utc"), ahora)
+        datos["verificador_edad_min"] = round(edad_v, 1) if edad_v is not None else None
+        if edad_v is None or edad_v > GENERADO_MAX_MIN:
+            alertas.append("El verificador único no corrió en este ciclo: los aciertos de la página "
+                           "no se están actualizando.")
 
     # Todos los resultados del ciclo son de la misma imagen de radar -------------
     frame_dt = frescura.parse_utc(frame) if frame else None
