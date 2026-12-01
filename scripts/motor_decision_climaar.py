@@ -400,6 +400,39 @@ def llegadas_5b(flujo, capas=None):
     return out
 
 
+RAYOS_MAPA = BASE / "data/goes19/rayos_mapa.json"
+FORMACION = BASE / "data/ia/formacion_tormentas.json"
+
+
+def ambiente_visto(amb, radar):
+    """Plan 2, bloque 12: el ambiente del modelo pesa solo si el radar o el satélite ven algo
+    (ambiente_severo.confirmar). Cada dato se usa solo si es reciente (edad calculada ahora)."""
+    import ambiente_severo
+    from estaciones.frescura import edad_min
+
+    ahora = datetime.now(timezone.utc)
+    rayos = load(RAYOS_MAPA) if RAYOS_MAPA.exists() else {}
+    n_rayos = None
+    if isinstance(rayos, dict) and (edad_min(rayos.get("actualizado_utc"), ahora) or 1e9) <= 20.0:
+        t0 = ahora.timestamp() - 600.0
+        n_rayos = sum(int(finite(r[3], 1) or 1) if len(r) > 3 else 1
+                      for r in rayos.get("rayos") or []
+                      if isinstance(r, (list, tuple)) and len(r) >= 3 and (finite(r[2]) or 0) >= t0)
+    nc = (radar or {}).get("nowcast") or {}
+    dbz = None
+    if (edad_min(nc.get("radar_timestamp") or (radar or {}).get("actualizado"), ahora) or 1e9) <= 40.0:
+        vals = [finite(n.get("dbz")) for n in nc.get("nucleos_georreferenciados") or [] if isinstance(n, dict)]
+        vals = [v for v in vals if v is not None]
+        dbz = max(vals) if vals else None
+    form = load(FORMACION) if FORMACION.exists() else {}
+    grado = None
+    if isinstance(form, dict) and (edad_min(form.get("generado_utc"), ahora) or 1e9) <= 25.0:
+        grado = max([int(finite((o or {}).get("grado_actual"), 0) or 0) for o in form.get("seguimiento") or []
+                     if isinstance(o, dict) and o.get("estado") == "en_formacion"], default=0)
+    return ambiente_severo.confirmar(amb if isinstance(amb, dict) else {}, rayos_10min=n_rayos,
+                                     nucleo_max_dbz=dbz, formacion_grado_max=grado)
+
+
 def _superficie_fresca():
     datos = load(SUPERFICIE) if SUPERFICIE.exists() else {}
     if not isinstance(datos, dict):
@@ -878,6 +911,7 @@ def main():
         str(nowcast.get("frame_actual_utc") or ""),
         ((anterior.get("radar") or {}).get("timestamp") if isinstance(anterior, dict) else None),
     )
+    tipo_tiempo["ambiente"] = ambiente_visto(tipo_tiempo.get("ambiente"), radar)
 
     model_conf = clamp(
         intel.get("confianza_modelo", intel.get("confianza", 0.0))

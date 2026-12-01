@@ -275,6 +275,9 @@ function pintarTormenta() {
     if (g > 0 && !f.confirmado && !/^posible/i.test(cat)) cat = "posible · " + cat;
     if (num(f.minutos_desde_deteccion) > 0) cat += ` · hace ${fmt(f.minutos_desde_deteccion)} min`;
     if (f.en_calibracion) cat += " · en calibración";
+    // Plan 2, bloque 12: lo que no mide una estación dice cuánto acierta (verificador único).
+    const md = f.medicion;
+    if (g > 0 && md) cat += md.estado === "medido" || md.estado === "posible" ? ` · acierta ${fmt(md.de_cada_10)} de cada 10` : " · sin medir";
     const [dato, detalles] = cifrasFenomeno(k, f, loc);
     return `<li data-g="${g}"><svg class="fen-icono" viewBox="0 0 24 24" aria-hidden="true">${ICONO_FEN[k]}</svg>
       <span class="nombre">${esc(nombre)}</span>
@@ -356,11 +359,18 @@ function pintarVivo() {
     !ry.disponible ? "atraso" : ry.ultimos_10_min > 0 ? "activo" : "ok");
   const amb = r.ambiente || "—";
   const ambCorto = amb.replace(/^Ambiente\s+/i, "").replace(/\s+a tormentas$/i, "");
-  const favorable = /muy favorable|favorable/i.test(amb) && !/poco|no favorable|desfavorable/i.test(amb);
+  const favorable = (r.ambiente_detalle && r.ambiente_detalle.nivel)
+    ? /^favorable/.test(r.ambiente_detalle.nivel)
+    : /muy favorable|favorable/i.test(amb) && !/poco|no favorable|desfavorable/i.test(amb);
   // 30/11/2026: con tormentas con rayos a la vista decía "poco favorable" (es lo
   // que calcula el modelo): manda lo que se ve, y el modelo queda como dato.
+  // Plan 2, bloque 12: el modelo solo, sin nada en el radar ni en el satélite, no es "favorable".
+  const ad = r.ambiente_detalle || {};
+  const med = ad.medicion;
+  const medTxt = med ? (med.estado === "medido" || med.estado === "posible" ? `acierta ${fmt(med.de_cada_10)} de cada 10` : "sin medir") : "";
   if (conRayos && !favorable) chip("chipAmbiente", "tormentas activas", `el modelo lo daba ${ambCorto.toLowerCase()}`, "activo");
-  else chip("chipAmbiente", ambCorto, "para tormentas", favorable ? "activo" : "ok");
+  else if (favorable && ad.nivel && !ad.confirmado) chip("chipAmbiente", "energía según el modelo", "nada se está formando", "ok");
+  else chip("chipAmbiente", ambCorto, "para tormentas" + (favorable && medTxt ? ` · ${medTxt}` : ""), favorable ? "activo" : "ok");
 
   const aviso = $("avisoAtraso");
   if (frame && edad !== null && edad > 15) {
@@ -819,7 +829,7 @@ function isoDeClave(t) {
 
 /* ---------- Satélite GOES-19 (vista Meteorólogos) ---------- */
 
-const sat = { m: null, capas: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null };
+const sat = { m: null, capas: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null, framesRadar: null, mostradaSeg: null };
 
 function iniciarSatelite() {
   if (sat.m || !window.L) return;
@@ -878,15 +888,44 @@ function medirMira() {
     : `Sin rayos a ${MIRA_KM} km (10 min)`;
 }
 
-function radarSobreSatelite() {
+// 01/12/2026: con la animación del satélite, el radar de encima quedaba quieto en la
+// última imagen. Ahora acompaña: en cada imagen del satélite se pone la del radar de la
+// misma hora (la más cercana, hasta 10 min de diferencia; si no hay, no se muestra).
+function radarSobreSatelite(horaSeg) {
   if (!sat.m) return;
-  if ($("radarEncima").checked) {
-    const url = urlImagen((estado.resumen && estado.resumen.radar && estado.resumen.radar.imagen) || "/radar/mapa", estado.frameMostrado || "");
-    if (sat.radar) sat.radar.setUrl(url);
-    else sat.radar = L.imageOverlay(url, limitesRadar(), { opacity: .85 }).addTo(sat.m);
-  } else if (sat.radar) {
-    sat.m.removeLayer(sat.radar); sat.radar = null;
+  if (!$("radarEncima").checked) {
+    if (sat.radar) { sat.m.removeLayer(sat.radar); sat.radar = null; }
+    return;
   }
+  let url;
+  if (horaSeg != null) {
+    const f = radarDeLaHora(horaSeg);
+    if (!f) { if (sat.radar) sat.radar.setOpacity(0); return; }
+    url = urlImagen("/radar/mapa/" + f.clave, f.clave);
+  } else {
+    url = urlImagen((estado.resumen && estado.resumen.radar && estado.resumen.radar.imagen) || "/radar/mapa", estado.frameMostrado || "");
+  }
+  if (sat.radar) { sat.radar.setUrl(url); sat.radar.setOpacity(.85); }
+  else sat.radar = L.imageOverlay(url, limitesRadar(), { opacity: .85 }).addTo(sat.m);
+}
+
+function radarDeLaHora(seg) {
+  let mejor = null;
+  for (const f of sat.framesRadar || []) {
+    const d = Math.abs(f.seg - seg);
+    if (d <= 600 && (!mejor || d < mejor.d)) mejor = { ...f, d };
+  }
+  return mejor;
+}
+
+async function cargarFramesRadarSat() {
+  try {
+    const s = await pedir("/secuencia");
+    sat.framesRadar = (s.frames || []).filter(f => f.timestamp)
+      .map(f => ({ clave: f.timestamp, seg: Date.parse(isoDeClave(f.timestamp)) / 1000 }));
+    // Se precargan para que el radar no llegue tarde a cada imagen del satélite.
+    sat.framesRadar.forEach(f => { const im = new Image(); im.src = urlImagen("/radar/mapa/" + f.clave, f.clave); });
+  } catch (e) { sat.framesRadar = []; }
 }
 
 async function cargarSatelite() {
@@ -902,8 +941,8 @@ async function cargarSatelite() {
     }
     sat.datosRayos = ((s.rayos && s.rayos.lista) || []).filter(r => Array.isArray(r) && num(r[0]) !== null && num(r[2]) !== null);
     sat.ultimaImagen = ultima || null;
-    radarSobreSatelite();
     if (animSat && animSat.activa()) return;
+    radarSobreSatelite();
     // Vista "Último": los rayos más nuevos que haya (aunque el satélite tarde).
     const masNuevo = sat.datosRayos.reduce((m, r) => Math.max(m, r[2]), 0);
     const finImagen = ultima ? Date.parse(ultima.hora_utc) / 1000 : 0;
@@ -1134,14 +1173,23 @@ animRadar = crearAnimador({
 animSat = crearAnimador({
   boton: $("animarSat"), botonUltimo: $("ultimoSat"), textoBoton: "Animar",
   cargar: async () => {
-    const s = await pedir("/satelite", 30000);
+    const [s] = await Promise.all([pedir("/satelite", 30000), cargarFramesRadarSat()]);
     return (s.imagenes || []).map(f => ({ ruta: f.imagen, clave: f.clave, url: urlImagen(f.imagen, f.clave), hora: f.hora_utc }));
   },
-  poner: f => { ponerNubes(f.ruta, f.clave); pintarRayos(Date.parse(f.hora) / 1000); },
+  poner: f => {
+    const seg = Date.parse(f.hora) / 1000;
+    sat.mostradaSeg = seg;
+    ponerNubes(f.ruta, f.clave); pintarRayos(seg); radarSobreSatelite(seg);
+  },
   rotulo: t => { $("satHora").textContent = t; },
   alVolver: () => { sat.mostrada = null; cargarSatelite(); }
 });
-$("radarEncima").addEventListener("change", radarSobreSatelite);
+$("radarEncima").addEventListener("change", () => {
+  if (animSat && animSat.activa()) {
+    const hora = sat.mostradaSeg;
+    if (!sat.framesRadar) cargarFramesRadarSat().then(() => radarSobreSatelite(hora)); else radarSobreSatelite(hora);
+  } else radarSobreSatelite();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refrescarSiViejo(true);
   programar();
