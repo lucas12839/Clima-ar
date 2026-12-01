@@ -2830,7 +2830,7 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
     el cielo pasa a salir de la nubosidad. "Tormenta" solo queda si hay rayos o
     lluvia en el radar."""
     c = _num(codigo, 0)
-    if c is None or c < 51 or (71 <= c <= 77):
+    if c is not None and 71 <= c <= 77:
         return codigo
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo") if isinstance(final.get("tipo_tiempo"), dict) else {}
@@ -2842,6 +2842,19 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
         return int(_num(f.get("grado"), 0) or 0) if isinstance(f, dict) else 0
 
     radar_lluvia, rayos = grado("lluvia"), grado("electrica")
+    # 30/11/2026 (noche): al revés también. Llovía 14 mm en Bahía y decía
+    # "Nublado" porque el modelo no daba lluvia: lo medido manda.
+    mm = (_num(lluvia_1h, 1) or 0) if lluvia_medida else 0
+    if c is None or c < 51:
+        if mm <= 0 and radar_lluvia == 0:
+            return codigo
+        if rayos > 0:
+            return 95
+        if mm >= 7.6 or radar_lluvia >= 3:
+            return 65
+        if mm >= 2.5 or radar_lluvia >= 2:
+            return 63
+        return 61
     if c >= 95 and rayos == 0 and radar_lluvia == 0:
         c = 61 if (lluvia_medida and (_num(lluvia_1h, 1) or 0) > 0) else None
         if c is None:
@@ -2998,10 +3011,27 @@ def _prediccion_por_localidad() -> dict[str, dict[str, Any]]:
     return salida
 
 
+def _pluviometro_por_localidad() -> dict[str, dict[str, Any]]:
+    """Acumulado de hoy del pluviómetro de cada localidad (30/11/2026)."""
+    from scripts.estaciones.frescura import edad_min
+
+    sen = read_json(IA_DIR / "estaciones" / "senales_superficie.json") or {}
+    edad = edad_min(sen.get("generado_utc"))
+    if edad is None or edad > 30:
+        return {}
+    salida = {}
+    for lid, v in (sen.get("localidades") or {}).items():
+        if isinstance(v, dict) and _num(v.get("lluvia_hoy_mm"), 1) is not None:
+            salida[lid] = {"hoy_mm": _num(v.get("lluvia_hoy_mm"), 1),
+                           "estacion": v.get("lluvia_hoy_estacion")}
+    return salida
+
+
 def _localidades_resumen() -> list[dict[str, Any]]:
     config = read_json(LOCALIDADES_FILE) or {}
     formacion = _formacion_por_localidad()
     prediccion = _prediccion_por_localidad()
+    pluvio = _pluviometro_por_localidad()
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo")
     tipo = tipo if isinstance(tipo, dict) else {}
@@ -3030,6 +3060,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             "radio_km": loc.get("radio_km"),
             "con_datos": bool(datos),
             "formacion": formacion.get(loc["id"]),
+            "pluviometro": pluvio.get(loc["id"]),
             "prediccion": prediccion.get(loc["id"]) or {
                 "estado": "sin_datos",
                 "texto": "La predicción no se actualizó en los últimos minutos",

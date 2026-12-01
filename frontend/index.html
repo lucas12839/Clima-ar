@@ -27,11 +27,23 @@
 
 <main id="general">
 
-  <section class="vivo tarjeta" aria-label="Lo que vigila ClimaAR en este momento">
+  <p id="sinConexion" class="atraso oculto" role="status"></p>
+
+  <!-- 30/11/2026: "Vigilancia en vivo" y la localidad van en una sola tarjeta. -->
+  <section id="foco" class="tarjeta foco" data-n="0" aria-label="Lo que vigila ClimaAR en la localidad">
+    <div class="foco-cabeza">
+      <span id="focoNombre" class="foco-nombre">—</span>
+      <span id="nivelGeneral" class="nivel" data-n="0">—</span>
+    </div>
     <div class="vivo-cabeza">
-      <span class="vivo-titulo"><i class="latido" aria-hidden="true"></i>Vigilancia en vivo</span>
+      <span class="vivo-titulo"><i class="latido" aria-hidden="true"></i>En vivo</span>
       <span id="ahoraCorto" class="ahora-corto"></span>
     </div>
+    <p id="resumenLocal" class="foco-titulo">Cargando…</p>
+    <p id="prediccion" class="prediccion" data-e="sin_datos"></p>
+    <div id="llegada" class="cuenta oculto"></div>
+    <ul id="fenomenos" class="fen-grid"></ul>
+    <p id="celdaCercana" class="celda"></p>
     <div class="chips">
       <div class="chip" id="chipRadar"><span class="chip-nombre">Radar RMA10</span><b>—</b><small>—</small></div>
       <div class="chip" id="chipTormentas"><span class="chip-nombre">Lluvias y tormentas</span><b>—</b><small>en 240 km</small></div>
@@ -39,18 +51,6 @@
       <div class="chip" id="chipAmbiente"><span class="chip-nombre">Ambiente</span><b>—</b><small>para tormentas</small></div>
     </div>
     <p id="avisoAtraso" class="atraso oculto"></p>
-  </section>
-
-  <section id="foco" class="tarjeta foco" data-n="0">
-    <div class="foco-cabeza">
-      <span id="focoNombre" class="foco-nombre">—</span>
-      <span id="nivelGeneral" class="nivel" data-n="0">—</span>
-    </div>
-    <p id="resumenLocal" class="foco-titulo">Cargando…</p>
-    <p id="prediccion" class="prediccion" data-e="sin_datos"></p>
-    <div id="llegada" class="cuenta oculto"></div>
-    <ul id="fenomenos" class="fen-grid"></ul>
-    <p id="celdaCercana" class="celda"></p>
   </section>
 
   <section class="tarjeta mapa-tarjeta">
