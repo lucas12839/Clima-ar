@@ -59,6 +59,7 @@ VERSION = "prediccion-vista-1.0"
 SALIDA = ROOT / "data" / "ia" / "prediccion_localidad.json"
 GOES = ROOT / "data" / "goes19" / "goes19_state.json"
 ALARMA = ROOT / "data" / "ia" / "estaciones" / "alarma_llegada.json"
+VERIFICADOR = ROOT / "data" / "ia" / "verificador" / "resumen.json"
 
 HORIZONTE_MIN = 120
 PASO_MIN = 5
@@ -419,7 +420,12 @@ def alarmas_activas(ahora: datetime) -> dict[str, bool]:
     gen = parse_utc(a.get("generado_utc"))
     if gen is None or (ahora - gen).total_seconds() / 60.0 > ALARMA_EDAD_MAX_MIN:
         return {}
-    return {k: bool((v or {}).get("estado")) for k, v in (a.get("localidades") or {}).items()}
+    # Plan 2, bloque 12: "ya llega" por estaciones confirma la frase solo cuando el verificador
+    # único midió que acierta (más de 6 de cada 10 con 30 casos o más). Hasta ahí es un
+    # pronóstico sin medir (25 % con 24 casos en noviembre). "llegó" es una medición: cuenta.
+    ya_llega_medido = ((leer(VERIFICADOR).get("herramientas") or {}).get("ya_llega") or {}).get("estado") == "medido"
+    return {k: (v or {}).get("estado") == "llego" or ((v or {}).get("estado") == "ya_llega" and ya_llega_medido)
+            for k, v in (a.get("localidades") or {}).items()}
 
 
 def calcular(ahora: datetime | None = None) -> dict[str, Any]:

@@ -83,7 +83,12 @@ def evaluar(amb: dict[str, Any] | None) -> dict[str, Any]:
             and (gradiente is None or gradiente >= GRADIENTE_PRONUNCIADO)):
         rafagas = True
         razones.append(f"aire seco en altura ({seco:.0f} % de humedad): favorece ráfagas descendentes")
-    if severo or rafagas:
+    # Plan 2, bloque 12 (01/12/2026): energía y aire seco solos no son "tormentas severas".
+    # El aire seco favorece ráfagas SI se forma una tormenta; sin cizalladura las tormentas no
+    # se organizan. Caso 1/12: CAPE 1580, 19 % de humedad y 44 km/h de cizalladura decía
+    # "favorable a tormentas severas" sin nada en el radar. Queda "favorable a tormentas" y
+    # la marca de ráfagas sigue (la usa el índice de viento con una tormenta de 45 dBZ).
+    if severo:
         nivel = "favorable_severas"
         etiqueta = "Ambiente favorable a tormentas severas"
     elif cape is not None and cape >= CAPE_MODERADO:
@@ -106,3 +111,31 @@ def evaluar(amb: dict[str, Any] | None) -> dict[str, Any]:
         "humedad_media_minima_pct": seco,
         "razones": razones,
     }
+
+
+# Algo que el radar o el satélite ven: recién ahí el ambiente del modelo pesa (regla 3 del plan 2).
+ECO_TORMENTA_DBZ = 26.19   # corte de tormenta de la detección (escala corregida)
+
+
+def confirmar(amb: dict[str, Any] | None, *, rayos_10min: int | None = None,
+              nucleo_max_dbz: float | None = None, formacion_grado_max: int | None = None) -> dict[str, Any]:
+    """Plan 2, bloque 12, regla "más de una fuente": el ambiente del modelo dice qué puede dar
+    una tormenta, no que haya una. Se informa como favorable solo si además el satélite o el
+    radar ven algo: rayos en los 240 km, un eco de tormenta o una nube creciendo (aviso de
+    formación). Si no, la página dice que hay energía según el modelo pero nada se forma."""
+    amb = dict(amb or {})
+    vistos = []
+    if rayos_10min:
+        vistos.append(f"{rayos_10min} rayos en 10 min (satélite)")
+    if nucleo_max_dbz is not None and nucleo_max_dbz >= ECO_TORMENTA_DBZ:
+        vistos.append(f"eco de {nucleo_max_dbz:.0f} dBZ en el radar")
+    if formacion_grado_max:
+        vistos.append("nubes creciendo (satélite)")
+    favorable = amb.get("nivel") in ("favorable_tormentas", "favorable_severas")
+    amb["confirmado_por"] = vistos
+    amb["confirmado"] = bool(favorable and vistos)
+    if favorable and not vistos:
+        amb["etiqueta_pagina"] = "Hay energía para tormentas según el modelo, pero nada se está formando"
+    else:
+        amb["etiqueta_pagina"] = amb.get("etiqueta")
+    return amb

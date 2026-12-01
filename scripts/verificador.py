@@ -244,7 +244,7 @@ def observar(ahora: datetime, capas: dict, radar: dict, sup: dict, rayos: dict) 
         obs["r10"] = {k: num(v) for k, v in (o.get("hasta_10km") or {}).items() if num(v) is not None}
         nc = radar.get("nowcast") if isinstance(radar.get("nowcast"), dict) else {}
         # Los núcleos solo si son de la misma imagen (si no, no se sabe de cuándo son).
-        if str(nc.get("radar_timestamp") or radar.get("radar_timestamp") or rt)[:16] == str(rt)[:16]:
+        if str(radar.get("actualizado") or nc.get("radar_timestamp") or "")[:16] == str(rt)[:16]:
             obs["nucleos"] = nucleos_region(radar)
     if fresco(sup.get("generado_utc"), ahora, EDAD_ESTACIONES_MAX_MIN):
         est = {}
@@ -288,6 +288,24 @@ def serie_radar(estado: dict) -> list[tuple[datetime, dict]]:
 # 2. lo dicho (lo que la página muestra en este ciclo)
 # ------------------------------------------------------------
 
+def herramienta_de_fenomeno(clave: str, f: dict) -> str | None:
+    """Qué herramienta del verificador controla un nivel de fenómeno que se ve. Lo que mide
+    una estación es una medición, no un pronóstico: no se verifica."""
+    g = int(num((f or {}).get("grado")) or 0)
+    fuente = str((f or {}).get("fuente") or "")
+    if g <= 0:
+        return None
+    if clave == "viento" and "estaciones" not in fuente:
+        return "viento"
+    if clave == "lluvia" and "estaciones" not in fuente:
+        return "lluvia_radar"
+    if clave == "electrica" and g >= 4:
+        return "rayos_severa"
+    if clave == "granizo":
+        return "granizo"
+    return None
+
+
 def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict) -> list[dict]:
     salida: list[dict] = []
     tipo = final.get("tipo_tiempo") if isinstance(final.get("tipo_tiempo"), dict) else {}
@@ -308,22 +326,16 @@ def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict) -
                 if g <= 0 or f.get("cuando") not in (None, "ahora"):
                     continue
                 fuente = str(f.get("fuente") or "")
-                h = None
-                if clave == "viento" and "estaciones" not in fuente:
-                    h = "viento"
-                elif clave == "lluvia" and "estaciones" not in fuente:
-                    h = "lluvia_radar"
-                elif clave == "electrica" and g >= 4:
-                    h = "rayos_severa"
-                elif clave == "granizo":
-                    h = "granizo"
+                h = herramienta_de_fenomeno(clave, f)
                 if h:
                     salida.append({"h": h, "loc": loc, "clave": str(g),
                                    "hasta": iso(ahora + timedelta(minutes=FENOMENO_PLAZO_MIN)),
                                    "dice": {"grado": g, "fuente": fuente}})
         amb = tipo.get("ambiente") if isinstance(tipo.get("ambiente"), dict) else {}
         nivel = amb.get("nivel")
-        if nivel in ("favorable_tormentas", "favorable_severas"):
+        # Bloque 12: el ambiente se muestra como favorable solo con algo visto en el radar o el
+        # satélite ("confirmado"); el modelo solo no es un aviso.
+        if nivel in ("favorable_tormentas", "favorable_severas") and amb.get("confirmado", True):
             h = "ambiente_severas" if nivel == "favorable_severas" else "ambiente_tormentas"
             salida.append({"h": h, "loc": "region",
                            "hasta": iso(ahora + timedelta(minutes=AMBIENTE_PLAZO_MIN)),

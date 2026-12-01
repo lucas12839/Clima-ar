@@ -2940,6 +2940,46 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     return salida
 
 
+def _medicion_ambiente(nivel: Any) -> dict[str, Any] | None:
+    h = {"favorable_severas": "ambiente_severas", "favorable_tormentas": "ambiente_tormentas"}.get(str(nivel))
+    if not h:
+        return None
+    r = _aciertos_por_herramienta().get(h) or {}
+    return {"estado": r.get("estado") or "sin medir", "casos": r.get("casos"), "de_cada_10": r.get("de_cada_10")}
+
+
+def _aciertos_por_herramienta() -> dict[str, dict[str, Any]]:
+    a = _aciertos() or {}
+    return {h["id"]: h for h in a.get("herramientas") or [] if isinstance(h, dict) and h.get("id")}
+
+
+def _con_medicion(clave: str, f: dict[str, Any], aciertos: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Plan 2, bloque 12: un nivel que no sale de una estación lleva cuánto acierta según el
+    verificador ("sin medir" mientras no haya 30 casos). Sin verificador, no se inventa nada."""
+    from scripts.verificador import herramienta_de_fenomeno
+
+    h = herramienta_de_fenomeno(clave, f)
+    if h:
+        r = aciertos.get(h) or {}
+        f["medicion"] = {"estado": r.get("estado") or "sin medir", "casos": r.get("casos"),
+                         "de_cada_10": r.get("de_cada_10")}
+    return f
+
+
+def _aviso_con_acierto(av: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
+    """Plan 2, bloque 12: el acierto del aviso de llegada sale del verificador único cuando ya
+    tiene 30 casos de ese tipo; antes queda el conteo en vivo del 5b (el que ya se mostraba)."""
+    if not isinstance(av, dict) or av.get("tipo") not in ("tormenta", "lluvia"):
+        return av
+    r = aciertos.get(f"llegada_{av['tipo']}") or {}
+    if r.get("estado") in ("medido", "posible") and r.get("de_cada_10") is not None:
+        av = dict(av)
+        av["acierto"] = {"avisos": r.get("casos"), "acierto_pct": r.get("acierto_pct"),
+                         "de_cada_10": r.get("de_cada_10"), "medido_con": "verificador",
+                         "anticipacion_mediana_min": r.get("anticipacion_mediana_min")}
+    return av
+
+
 def _fenomeno_corto(item: Any) -> dict[str, Any]:
     item = item if isinstance(item, dict) else {}
     return {
@@ -3029,6 +3069,7 @@ def _pluviometro_por_localidad() -> dict[str, dict[str, Any]]:
 
 def _localidades_resumen() -> list[dict[str, Any]]:
     config = read_json(LOCALIDADES_FILE) or {}
+    aciertos = _aciertos_por_herramienta()
     formacion = _formacion_por_localidad()
     prediccion = _prediccion_por_localidad()
     pluvio = _pluviometro_por_localidad()
@@ -3096,10 +3137,11 @@ def _localidades_resumen() -> list[dict[str, Any]]:
                 if isinstance(datos.get("al_llegar"), dict) else None
             ),
             "fenomenos": {
-                k: _fenomeno_corto(fen.get(k))
+                k: _con_medicion(k, _fenomeno_corto(fen.get(k)), aciertos)
                 for k in ("lluvia", "viento", "granizo", "electrica")
             },
         })
+        salida[-1]["aviso_llegada"] = _aviso_con_acierto(salida[-1]["aviso_llegada"], aciertos)
         # 01/12/2026 (Tornquist, 02:06): la frase decía "Lluvia sobre Tornquist en
         # este momento" y la cuenta regresiva, "60 min para que llegue". Si el
         # radar ya mide lluvia o tormenta encima (la regla de la frase), no hay
@@ -3493,7 +3535,15 @@ def resumen() -> dict[str, Any]:
         "localidades": _localidades_resumen(),
         "tormentas": tormentas,
         "organizacion": _resumen_organizacion(tormentas),
-        "ambiente": amb.get("etiqueta"),
+        # Plan 2, bloque 12: el ambiente del modelo dice "favorable" solo si el radar o el
+        # satélite ven algo (si no, "hay energía según el modelo, pero nada se forma").
+        "ambiente": amb.get("etiqueta_pagina") or amb.get("etiqueta"),
+        "ambiente_detalle": {
+            "nivel": amb.get("nivel"),
+            "confirmado": bool(amb.get("confirmado")),
+            "confirmado_por": amb.get("confirmado_por") if isinstance(amb.get("confirmado_por"), list) else [],
+            "medicion": _medicion_ambiente(amb.get("nivel")),
+        },
         "radar": {
             "bounds": geo.get("bounds"),
             "centro": [_RADAR_LAT, _RADAR_LON],

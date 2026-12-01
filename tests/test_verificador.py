@@ -23,7 +23,7 @@ def entradas(ahora, *, r10=None, aviso=None, nucleos=None, rayos=0, est=None, am
     return {
         "capas": {"observado_radar": {"radar_utc": radar_utc,
                                       "hasta_10km": {loc: r10.get(loc, 0.0) for loc in LOCS}}},
-        "radar": {"nowcast": {"radar_timestamp": radar_utc, "nucleos_georreferenciados": [
+        "radar": {"actualizado": radar_utc, "nowcast": {"nucleos_georreferenciados": [
             {"dbz": d, "georreferencia": {"latitud": la, "longitud": lo}} for la, lo, d in (nucleos or [])]}},
         "sup": {"generado_utc": vf.iso(ahora), "localidades": est or {loc: {"lluvia_1h_mm": 0.0, "rafaga_max_kmh": 20.0}
                                                                       for loc in LOCS}},
