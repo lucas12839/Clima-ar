@@ -3017,6 +3017,22 @@ def _aviso_con_acierto(av: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
     return av
 
 
+def _rafaga_oficial(loc: dict[str, Any]) -> dict[str, Any] | None:
+    """Ráfaga del METAR del aeropuerto (SMN) para las localidades a 15 km o menos, con su
+    edad calculada al mirar (01/12/2026: la única ráfaga oficial en tiempo real)."""
+    from scripts.estaciones.frescura import edad_min, es_fresca
+
+    sen = read_json(IA_DIR / "estaciones" / "senales_superficie.json") or {}
+    r = sen.get("rafaga_oficial")
+    try:
+        cerca = _dist_km(float(loc.get("lat")), float(loc.get("lon")), *AEROPUERTO_SAZB) <= 15.0
+    except (TypeError, ValueError):
+        cerca = False
+    if not cerca or not isinstance(r, dict) or not es_fresca(r.get("utc"), "sazb"):
+        return None
+    return {"valor": r.get("valor"), "hace_min": round(edad_min(r.get("utc")) or 0)}
+
+
 def _viento_mismo_dato(item: dict[str, Any]) -> None:
     """Un solo dato de viento por localidad (01/12/2026, 19:12: arriba "15 km/h" del modelo
     y en la tarjeta "ráfagas 82 km/h, medio 38" de las estaciones, de otra hora).
@@ -3246,6 +3262,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
         })
         salida[-1]["aviso_llegada"] = _aviso_con_acierto(salida[-1]["aviso_llegada"], aciertos)
         _viento_mismo_dato(salida[-1])
+        salida[-1]["rafaga_oficial"] = _rafaga_oficial(loc)
         # 01/12/2026 (Tornquist, 02:06): la frase decía "Lluvia sobre Tornquist en
         # este momento" y la cuenta regresiva, "60 min para que llegue". Si el
         # radar ya mide lluvia o tormenta encima (la regla de la frase), no hay

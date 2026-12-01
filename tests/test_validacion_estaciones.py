@@ -99,3 +99,21 @@ def test_rafaga_de_mas_contra_el_viento_medio_oficial():
     es[0].update(rafaga_kmh=69.0, descartes={})
     ss.controlar(es, {}, AHORA)
     assert es[0]["rafaga_kmh"] == 69.0          # 1,6 veces: normal
+
+
+def test_rafaga_oficial_del_metar(tmp_path, monkeypatch):
+    import json
+    from scripts.estaciones import senales_superficie as ss
+    f = tmp_path / "sazb.json"
+    f.write_text(json.dumps({"obsTime_utc": AHORA.isoformat(), "rafaga_kt": 38}))
+    monkeypatch.setattr(ss, "SAZB", f)
+    r = ss.rafaga_oficial(AHORA)
+    assert r["valor"] == 70                                     # 38 nudos
+    es = [{"nombre": "BAHIA BLANCA CENTRO", "lat": CENTRO[0], "lon": CENTRO[1], "red": "bcp", "utc": AHORA.isoformat(),
+           "viento_kmh": 42.0, "rafaga_kmh": 88.0},
+          {"nombre": val.REFERENCIA, "lat": AERO[0], "lon": AERO[1], "red": "smn", "utc": AHORA.isoformat(),
+           "viento_kmh": 42.5}]
+    ss.controlar(es, {}, AHORA)
+    assert es[0]["rafaga_kmh"] == 88.0          # con 70 oficiales, 88 (1,26 veces) es posible
+    assert es[1]["rafaga_kmh"] == 70            # el aeropuerto ya tiene su ráfaga
+    assert ss.rafaga_oficial(AHORA + timedelta(hours=2)) is None   # parte viejo

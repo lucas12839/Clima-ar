@@ -333,6 +333,8 @@ function cifrasFenomeno(k, f, loc) {
     if (est && /estaciones/.test(f.fuente || "")) det.push(`Medido en ${nombreEstacion(est[1])}`);
     if (num(f.viento_kmh) !== null) det.push(`Viento medio: ${fmt(f.viento_kmh)} km/h`);
     if (/sin medición reciente/.test(f.razon || "")) det.push("Sin medición reciente de las estaciones");
+    const ro = loc && loc.rafaga_oficial;
+    if (ro && num(ro.valor) !== null) det.push(`Ráfaga oficial en el aeropuerto (SMN): ${fmt(ro.valor)} km/h, hace ${fmt(ro.hace_min)} min`);
     if (llega && num(llega.rafaga_kmh) > num(f.rafaga_kmh || 0) && minLlega !== null) det.push(`Cuando llegue la tormenta: ráfagas de ~${fmt(llega.rafaga_kmh)} km/h`);
   } else if (k === "granizo") {
     const m = /(\d+)\s*dBZ/.exec(f.razon || "");
