@@ -85,6 +85,36 @@ VELOCIDAD_MAX_PX_MIN = 120.0 / 60.0 / (240.0 / 255.5)
 # UTILIDADES
 # ============================================================
 
+HISTORIAL_VALIDACIONES_H = 48
+HISTORIAL_VALIDACIONES_MAX = 1500
+
+
+def actualizar_historial_validaciones(previo, nuevas, ahora=None):
+    """[hora real, plazo en min, error en píxeles] de las últimas 48 h, sin repetidos."""
+    ahora = ahora or datetime.now(timezone.utc)
+    vistos = {tuple(r[:3]) for r in previo if isinstance(r, list) and len(r) >= 3}
+    salida = [r for r in previo if isinstance(r, list) and len(r) >= 3]
+    for item in nuevas:
+        v = item.get("validacion") or {}
+        if v.get("error_pixeles") is None or not v.get("timestamp_real"):
+            continue
+        r = [v["timestamp_real"], round(float(item.get("horizonte_desde_origen_minutos") or 0), 1),
+             round(float(v["error_pixeles"]), 2), str(v.get("track_id_real") or "")]
+        if tuple(r[:3]) not in vistos:
+            vistos.add(tuple(r[:3]))
+            salida.append(r)
+    limite = ahora - timedelta(hours=HISTORIAL_VALIDACIONES_H)
+
+    def hora(r):
+        try:
+            return datetime.fromisoformat(str(r[0]).replace("Z", "+00:00"))
+        except ValueError:
+            return limite
+
+    salida = [r for r in salida if hora(r) > limite]
+    return sorted(salida, key=lambda r: r[0])[-HISTORIAL_VALIDACIONES_MAX:]
+
+
 def load_json(path: Path, default):
     if not path.exists():
         return default
@@ -2102,6 +2132,14 @@ def main():
         + list(gap_validated_now)
     )
 
+    # 01/12/2026: las métricas por plazo se calculaban solo con lo validado en ESTA
+    # imagen (casi siempre 0 muestras en la vista de meteorólogos). Se guarda un
+    # historial corto de 48 h [hora real, plazo, error en píxeles] y se mide con él.
+    historial_validaciones = actualizar_historial_validaciones(
+        load_json(OUTPUT, {}).get("historial_validaciones") or [],
+        validation_records,
+    )
+
     calibration_records = update_calibration(
         calibration_records,
         gap_validated_now,
@@ -2129,20 +2167,9 @@ def main():
         for horizon in HORIZONTES_MIN
     }
 
-    for item in validation_records:
-        horizon = number(
-            item.get(
-                "horizonte_desde_origen_minutos",
-                0,
-            )
-        )
-
-        error = item.get(
-            "validacion",
-            {},
-        ).get(
-            "error_pixeles"
-        )
+    for registro in historial_validaciones:
+        horizon = number(registro[1])
+        error = registro[2]
 
         if error is None:
             continue
@@ -2287,6 +2314,7 @@ def main():
             calibration_records
         ),
         "validaciones": validated_now[-100:],
+        "historial_validaciones": historial_validaciones,
         "nota": (
             "Predicción híbrida calibrada con "
             "movimiento reciente, regresión de trayectoria, "

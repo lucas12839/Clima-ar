@@ -4,8 +4,9 @@
 Junta en un solo lugar, mes por mes, lo que ClimaAR ya verifica solo en cada
 ciclo (no recalcula nada, solo lee lo guardado):
 
-- nowcast (data/ia/verificacion_nowcast.json): acierto CSI con lluvia (20 dBZ)
-  y tormenta (35 dBZ) por plazo, contra quedarse con la imagen sin mover; el
+- nowcast (data/ia/verificacion_nowcast.json): acierto CSI con lluvia (15,6 dBZ)
+  y tormenta (26,2 dBZ, escala corregida; las claves "20" y "35" quedan por
+  contrato y son esos dos cortes) por plazo, contra quedarse con la imagen sin mover; el
   corrector con estaciones de la etapa A (en paralelo); el modo sin radar
   (pronósticos hechos con el radar de 40 min o más);
 - llegadas por localidad en la próxima hora (detección y falsas alarmas);
@@ -180,7 +181,10 @@ def markdown(inf: dict) -> str:
     l += ["", "## 2. Llegada a cada localidad en la próxima hora", "",
           "| Qué | Grado | Zona | Detectadas | Falsas alarmas | Llegadas |", "|---|---|---|---|---|---|"]
     for clave, f in inf["llegadas"].items():
-        fen, grado, zona = clave.split("|")
+        # 01/12/2026: el bloque 6 agregó la fuerza ("tormenta|probable|hasta_10km|debil").
+        fen, grado, zona, *fuerza = clave.split("|")
+        if fuerza:
+            fen = f"{fen} {fuerza[0]}"
         l.append(f"| {fen} | {grado} | {'localidad' if zona == 'localidad' else 'hasta 10 km'} "
                  f"| {_n(f['deteccion_pct'], ' %')} | {_n(f['falsas_alarmas_pct'], ' %')} | {f['llegadas']} |")
     a = inf["alarma_ya_llega"]

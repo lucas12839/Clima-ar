@@ -53,7 +53,7 @@ LLUVIA_LLOVIZNA_MM_H = 1.0
 LLUVIA_MODERADA_MM_H = 2.0
 LLUVIA_FUERTE_MM_H = 15.0
 LLUVIA_SEVERA_MM_H = 60.0        # torrencial (solo como detalle: un instante no es severa)
-LLUVIA_DBZ_TOPE = 38.93           # por encima suele ser granizo: no suma lluvia
+LLUVIA_DBZ_TOPE = 38.93           # tope de la fórmula de lluvia: 55 dBZ de la escala vieja (con la que se calibró); se revisa al recalibrar con pluviómetros
 # Fuerte (3) por acumulado: 30 mm en 1 h (muy fuerte), 50 en 3 h o 70 en 6 h.
 LLUVIA_FUERTE_1H_MM = 30.0
 LLUVIA_FUERTE_3H_MM = 50.0
