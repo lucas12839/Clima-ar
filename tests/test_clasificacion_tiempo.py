@@ -13,8 +13,13 @@ def V(x):
     return None if x is None else _V(float(x))
 
 
+class Real(float):
+    """dBZ ya en la escala corregida (cortes de granizo, ráfagas y tormenta del bloque 7)."""
+
+
 def _convertir(d):
-    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) else v) for k, v in d.items()}
+    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) and not isinstance(v, Real) else v)
+            for k, v in d.items()}
 
 
 def base(**kw):
@@ -30,8 +35,8 @@ def base(**kw):
 class EscalaTest(unittest.TestCase):
     def test_escala_por_reflectividad(self):
         casos = [(0, "sin_precipitacion"), (15, "llovizna"), (25, "lluvia_debil"),
-                 (35, "lluvia_moderada"), (42, "lluvia_fuerte"), (47, "tormenta_moderada"),
-                 (52, "tormenta_fuerte")]
+                 (35, "lluvia_moderada"), (42, "lluvia_fuerte"), (Real(45), "tormenta_moderada"),
+                 (Real(52), "tormenta_fuerte")]
         for dbz, esperado in casos:
             self.assertEqual(base(dbz_ciudad=dbz)["tipo"], esperado, dbz)
 
@@ -40,7 +45,7 @@ class EscalaTest(unittest.TestCase):
         self.assertEqual(r["tipo"], "tormenta_debil")
 
     def test_granizo_sube_a_potencialmente_severa(self):
-        r = base(dbz_ciudad=58)
+        r = base(dbz_ciudad=Real(58))
         self.assertEqual(r["nivel"], 8)
         self.assertIn("granizo", r["amenazas"])
         self.assertIn("granizo", r["etiqueta"])
@@ -70,7 +75,7 @@ class EscalaTest(unittest.TestCase):
         self.assertIn("25 min", r["amenazas"]["viento"]["razon"])
 
     def test_amenaza_se_mantiene_40_min(self):
-        r1 = ct.mantener_amenazas(base(dbz_ciudad=58), None, "2026-11-19T10:00:00+00:00", None)
+        r1 = ct.mantener_amenazas(base(dbz_ciudad=Real(58)), None, "2026-11-19T10:00:00+00:00", None)
         r2 = ct.mantener_amenazas(base(dbz_ciudad=30), r1, "2026-11-19T10:30:00+00:00", "2026-11-19T10:00:00+00:00")
         r3 = ct.mantener_amenazas(base(dbz_ciudad=30), r2, "2026-11-19T10:50:00+00:00", "2026-11-19T10:30:00+00:00")
         self.assertIn("granizo", r2["amenazas"])

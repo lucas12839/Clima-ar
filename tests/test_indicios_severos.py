@@ -83,13 +83,14 @@ def test_produccion_sin_radar(tmp_path, monkeypatch):
 
 
 def test_produccion_con_tormenta_del_13_11(tmp_path, monkeypatch):
-    """13/11/2026 00:20 UTC (radar guardado): una línea en arco al suroeste, a 54 km/h."""
+    """13/11/2026 06:50 UTC (radar guardado): línea en arco de ~68 km a 53 km/h. Con los
+    cortes en dBZ reales (bloque 7) el 13/11 da 4 arcos (00:40, 06:50, 07:40 y 15:00)."""
     import nowcast_flujo_optico as nf
-    if not list(nf.HISTORICO.glob("20261113002000.png")):
+    if not list(nf.HISTORICO.glob("20261113065000.png")):
         import pytest
         pytest.skip("sin el radar guardado de ese día")
     f = tmp_path / "ts.txt"
-    f.write_text("2026-11-13T00:20:00+00:00")
+    f.write_text("2026-11-13T06:50:00+00:00")
     monkeypatch.setattr(nf, "TIMESTAMP_FILE", f)
     s = ind._produccion()
     assert s["disponible"] and s["arcos"] >= 1

@@ -172,9 +172,9 @@ def componentes(nucleo: dict, goes: dict | None, amb: dict | None) -> dict[str, 
         "dbz_p99": zh,
         "velocidad_kmh": round(vel, 1),
         "tendencia": tendencia,
-        "granizo": rampa(zh, 36.81, 47.43),   # 50-65 en la escala vieja (01/12/2026)
+        "granizo": rampa(zh, 50.0, 65.0),     # dBZ reales (bloque 7, 01/12/2026)
         "lluvia": rampa(zh, 29.73, 40.35),     # 40-55 en la escala vieja
-        "rafagas": _media((rampa(zh, 33.27, 43.89), 0.6),   # 45-60 en la escala vieja
+        "rafagas": _media((rampa(zh, 45.0, 60.0), 0.6),     # dBZ reales
                            (rampa(vel, 40.0, 80.0), 0.4)),
         "lento": 1.0 - (rampa(vel, 15.0, 50.0) or 0.0),
     }
