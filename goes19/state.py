@@ -643,30 +643,74 @@ C13_RADAR = Path(tempfile.gettempdir()) / "climaar_c13_radar.npz"
 
 RAYOS_MAPA_FILE = BASE_DIR / "data" / "goes19" / "rayos_mapa.json"
 RAYOS_MAPA_MINUTOS = 70          # la animación del satélite cubre 1 hora
-RAYOS_MAPA_MAX = 4000
+RAYOS_MAPA_MAX = 8000
+# Los rayos nuevos de cada ciclo salen de una ventana de 20 min (glm_ventana.py):
+# los de esa ventana (más 1 min de margen) se guardan uno por uno, así el mismo
+# rayo leído en dos ciclos cuenta uno; los más viejos ya no vuelven a llegar y
+# se juntan por celda y minuto con su cantidad.
+RAYOS_SUELTOS_MIN = 21
+RAYOS_CELDAS_GRADOS = (0.02, 0.04, 0.08, 0.16)   # ~2, 4, 8 y 16 km
+
+
+def agrupar_rayos(rayos: list, grados: float) -> list:
+    """Junta los rayos del mismo minuto y la misma celda en uno con su cantidad."""
+    celdas: dict = {}
+    for la, lo, t, n in rayos:
+        clave = (round(la / grados), round(lo / grados), t // 60)
+        if clave in celdas:
+            celdas[clave][3] += n
+        else:
+            celdas[clave] = [la, lo, t, n]
+    return sorted(celdas.values(), key=lambda r: r[2])
 
 
 def guardar_rayos_mapa(nuevos: list, ahora: datetime | None = None, destino: Path | None = None) -> None:
     """Rayos de la última hora con su hora, para el mapa de la app (vista
     Meteorólogos). Solo lo escribe este programa. Lo leen el mapa y, desde el 30/11/2026, el
     procesador del radar (un eco con rayos cerca nunca se descarta).
-    Formato compacto: [lat, lon, segundos UTC]."""
+    Formato compacto: [lat, lon, segundos UTC] o, agrupados, [lat, lon, seg, cantidad].
+
+    01/12/2026: antes se guardaban solo los 4000 más nuevos; con tormentas
+    activas eso cubría 27 de los 70 min y la animación del satélite se quedaba
+    sin rayos en las imágenes más viejas. Ahora los viejos se agrupan por celda
+    y minuto: se cubren los 70 min y no se pierde la cantidad."""
     destino = destino or RAYOS_MAPA_FILE
     ahora = ahora or datetime.now(timezone.utc)
     limite = int(ahora.timestamp()) - RAYOS_MAPA_MINUTOS * 60
+    # Lo que ya no puede volver a llegar (más viejo que la ventana de 20 min de
+    # los nuevos) se puede agrupar sin riesgo de contar un rayo dos veces.
+    fin_nuevos = max((int(n[2]) for n in nuevos if len(n) >= 3), default=int(ahora.timestamp()))
+    corte = min(int(ahora.timestamp()), fin_nuevos) - RAYOS_SUELTOS_MIN * 60
     try:
         viejos = json.loads(destino.read_text(encoding="utf-8")).get("rayos") or []
     except Exception:
         viejos = []
-    unicos = {}
-    for la, lo, t in list(viejos) + [list(n) for n in nuevos]:
+    sueltos: dict = {}
+    agrupados: list = []
+    for r in list(viejos) + [list(n) for n in nuevos]:
         try:
-            la, lo, t = round(float(la), 3), round(float(lo), 3), int(t)
-        except (TypeError, ValueError):
+            la, lo, t = round(float(r[0]), 3), round(float(r[1]), 3), int(r[2])
+            n = int(r[3]) if len(r) > 3 else 1
+        except (TypeError, ValueError, IndexError):
             continue
-        if t >= limite:
-            unicos[(la, lo, t)] = [la, lo, t]
-    rayos = sorted(unicos.values(), key=lambda r: r[2])[-RAYOS_MAPA_MAX:]
+        if t < limite or n < 1:
+            continue
+        if n > 1:
+            agrupados.append([la, lo, t, n])      # ya agrupado en un ciclo anterior
+        else:
+            sueltos[(la, lo, t)] = [la, lo, t, 1]  # el mismo rayo leído dos veces cuenta uno
+    recientes = [r for r in sueltos.values() if r[2] >= corte]
+    viejos_g = agrupados + [r for r in sueltos.values() if r[2] < corte]
+    # Los recientes nunca se agrupan ni se cortan (agruparlos haría contar dos
+    # veces un rayo que vuelve a llegar); los viejos se agrupan cada vez más
+    # grueso hasta que el total entra en el máximo.
+    lugar = max(RAYOS_MAPA_MAX - len(recientes), RAYOS_MAPA_MAX // 4)
+    for grados in RAYOS_CELDAS_GRADOS:
+        viejos_g = agrupar_rayos(viejos_g, grados)
+        if len(viejos_g) <= lugar:
+            break
+    rayos = sorted(viejos_g + recientes, key=lambda r: r[2])
+    rayos = [r if r[3] > 1 else r[:3] for r in rayos]
     try:
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(json.dumps({
