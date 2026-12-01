@@ -48,7 +48,10 @@ def test_nivel_sin_estacion_dice_sin_medir():
 
 def test_aviso_usa_el_verificador_con_30_casos():
     av = {"tipo": "tormenta", "acierto": {"avisos": 579, "de_cada_10": 6, "medido_con": "todas"}}
-    assert app._aviso_con_acierto(av, {"llegada_tormenta": {"estado": "sin medir", "casos": 3}}) is av
+    # Sin 30 casos del verificador queda el conteo del 5b, marcado como provisorio.
+    prov = app._aviso_con_acierto(av, {"llegada_tormenta": {"estado": "sin medir", "casos": 3}})
+    assert prov["acierto"]["de_cada_10"] == 6 and prov["acierto"]["medido_con"] == "seguimiento_5b"
+    assert av["acierto"]["medido_con"] == "todas"     # el original no se toca
     nuevo = app._aviso_con_acierto(av, {"llegada_tormenta": {"estado": "medido", "casos": 35, "acierto_pct": 71.4,
                                                               "de_cada_10": 7, "anticipacion_mediana_min": 18.0}})
     assert nuevo["acierto"]["medido_con"] == "verificador" and nuevo["acierto"]["avisos"] == 35

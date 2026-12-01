@@ -122,18 +122,22 @@ def test_verificar_aciertos_falsas_alarmas_y_sin_aviso():
 
 
 def test_ajustar_con_casos():
-    acum = {"tormenta": {**pl._vacio(), "aciertos": 9, "falsas_alarmas": 1,
-                         "errores_min": [10, 12, 8, 10, 30, 10, 9, 11, 10]}}
+    acum = {"tormenta": {**pl._vacio(), "aciertos": 27, "falsas_alarmas": 3,
+                         "errores_min": [10, 12, 8, 10, 30, 10, 9, 11, 10] * 3 + [10, 10, 10]}}
     aj = pl.ajustar(acum)["tormenta"]
     assert aj["corrimiento_min"] == 10.0
     assert aj["margen_min"] == 10          # 80 % de los errores dentro de 2 min -> mínimo 10
     assert aj["confianza_pct"] == 90
-    # Pocos casos: valores por defecto.
-    aj = pl.ajustar({"lluvia": {**pl._vacio(), "errores_min": [40, 40]}})["lluvia"]
-    assert aj["corrimiento_min"] == 0.0 and aj["margen_min"] == pl.MARGEN_DEFECTO_MIN
+    # Auditoría 01/12/2026: el aviso que llegó tarde es un fallo (no suma como acierto).
+    acum["tormenta"]["tarde"] = 6
+    assert pl.ajustar(acum)["tormenta"]["confianza_pct"] == 70
+    # Menos de 30 casos: sin corrimiento, sin margen y sin acierto (no están medidos).
+    aj = pl.ajustar({"lluvia": {**pl._vacio(), "aciertos": 9, "falsas_alarmas": 1,
+                                "errores_min": [40] * 10}})["lluvia"]
+    assert aj["corrimiento_min"] == 0.0 and aj["margen_min"] is None
     assert aj["confianza_pct"] is None
     # El corrimiento tiene tope.
-    aj = pl.ajustar({"lluvia": {**pl._vacio(), "errores_min": [60] * 6}})["lluvia"]
+    aj = pl.ajustar({"lluvia": {**pl._vacio(), "errores_min": [60] * 30}})["lluvia"]
     assert aj["corrimiento_min"] == pl.CORRIMIENTO_MAX_MIN
 
 

@@ -2827,7 +2827,8 @@ def _localidad_bahia() -> dict[str, Any]:
                 {"id": "bahia_blanca", "lat": LAT, "lon": LON})
 
 
-def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bool) -> Any:
+def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bool,
+                      radar_al_dia: bool = False) -> Any:
     """El cielo sale del código del modelo, pero el modelo no ve la lluvia real
     (30/11/2026: la página decía "Lluvia" en Bahía con 0,0 mm y sin ecos). Si el
     modelo dice lluvia o tormenta y el pluviómetro (fresco) marca 0 mm en la
@@ -2866,6 +2867,10 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
             return None
     if c is not None and c < 95 and lluvia_medida and (_num(lluvia_1h, 1) or 0) <= 0 and radar_lluvia == 0:
         return None
+    # Auditoría de la regla (01/12/2026): sin pluviómetro, el radar al día manda. Si no ve
+    # lluvia ni hay rayos sobre la localidad, la llovizna o lluvia del modelo no se muestra.
+    if c is not None and not lluvia_medida and radar_al_dia and radar_lluvia == 0 and rayos == 0:
+        return None
     return c
 
 
@@ -2903,6 +2908,14 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
         if fresco(d):
             salida[campo] = d["valor"]
             fuentes[campo] = etiqueta(d)
+        elif campo == "precipitacion":
+            # Auditoría de la regla (01/12/2026): sin pluviómetro propio, la lluvia "de
+            # ahora" no se toma del modelo (Sierra de la Ventana decía 1,1 mm y "Llovizna"
+            # con el radar sin nada encima). Lluvia medida solo de un pluviómetro; si no
+            # hay, no se muestra un número.
+            salida[campo] = None
+            salida["lluvia_sin_medicion"] = ("pluviómetro sin dato reciente" if loc.get("estaciones_lluvia")
+                                             else "sin pluviómetro en la localidad")
         else:
             salida[campo] = modelo.get(campo)
     v = medido.get("viento")
@@ -2935,8 +2948,10 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     salida["sensacion_termica"] = None if "temperatura" in fuentes else modelo.get("sensacion_termica")
     salida["punto_rocio"] = modelo.get("punto_rocio")
     salida["nubosidad"] = modelo.get("nubosidad")
+    lluvia_medida = "precipitacion" in fuentes
     salida["codigo_tiempo"] = _cielo_controlado(modelo.get("codigo_tiempo"), ident,
-                                                salida.get("precipitacion"), "precipitacion" in fuentes)
+                                                salida.get("precipitacion"), lluvia_medida,
+                                                radar_al_dia=radar_status() == "actualizado")
     salida["fuentes"] = fuentes
     salida["fuente_modelo"] = fuente_modelo
     medidos = sorted(set(fuentes.values()))
@@ -2976,13 +2991,31 @@ def _aviso_con_acierto(av: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
     tiene 30 casos de ese tipo; antes queda el conteo en vivo del 5b (el que ya se mostraba)."""
     if not isinstance(av, dict) or av.get("tipo") not in ("tormenta", "lluvia"):
         return av
+    # Auditoría de la regla (01/12/2026): el acierto que vale es el del verificador único.
+    # El conteo propio del 5b cuenta cada imagen como un aviso y cuenta como acierto la
+    # tormenta que ya estaba encima cuando el aviso se vio: por eso solo se muestra como
+    # provisorio ("en seguimiento") hasta que el verificador tenga 30 casos.
     r = aciertos.get(f"llegada_{av['tipo']}") or {}
+    av = dict(av)
+    # Pedido de Lucas (01/12/2026, 16:29): mientras el verificador junta sus 30 casos queda el
+    # conteo en vivo del 5b, marcado "en seguimiento" en la página (no es la medición final).
+    if isinstance(av.get("acierto"), dict):
+        av["acierto"] = dict(av["acierto"], medido_con="seguimiento_5b")
     if r.get("estado") in ("medido", "posible") and r.get("de_cada_10") is not None:
-        av = dict(av)
         av["acierto"] = {"avisos": r.get("casos"), "acierto_pct": r.get("acierto_pct"),
                          "de_cada_10": r.get("de_cada_10"), "medido_con": "verificador",
                          "anticipacion_mediana_min": r.get("anticipacion_mediana_min")}
     return av
+
+
+def _con_acierto_sobre(sobre: Any, aciertos: dict[str, dict[str, Any]]) -> Any:
+    """Tormenta eléctrica sobre la localidad: con su acierto del verificador único
+    (auditoría de la regla, 01/12/2026; "sin medir" hasta 30 casos)."""
+    if not isinstance(sobre, dict):
+        return sobre
+    r = aciertos.get("sobre_localidad") or {}
+    return {**sobre, "medicion": {"estado": r.get("estado") or "sin medir", "casos": r.get("casos"),
+                                  "de_cada_10": r.get("de_cada_10")}}
 
 
 def _fenomeno_corto(item: Any) -> dict[str, Any]:
@@ -3043,11 +3076,19 @@ def _prediccion_por_localidad() -> dict[str, dict[str, Any]]:
     if edad is None or edad > PREDICCION_LOCALIDAD_MAX_MIN:
         return {}
     ahora = datetime.now(timezone.utc)
+    aciertos = _aciertos_por_herramienta()
     salida = {}
     for lid, v in (datos.get("localidades") or {}).items():
         if not isinstance(v, dict) or not v.get("texto"):
             continue
-        item = {k: v.get(k) for k in ("estado", "texto", "desde", "margen_min", "confianza_pct", "confirmada")}
+        item = {k: v.get(k) for k in ("estado", "texto", "desde", "margen_min", "confirmada")}
+        # Auditoría de la regla (01/12/2026): el acierto de la frase sale del verificador
+        # único (antes, de su propio conteo desde 10 casos, que además contaba como acierto
+        # la tormenta que llegaba antes de poder avisarla).
+        h = {"tormenta": "frase_tormenta", "tormenta_llegando": "frase_tormenta",
+             "lluvia": "frase_lluvia", "tormenta_sin_confirmar": "frase_posible_tormenta"}.get(v.get("estado"))
+        r = aciertos.get(h) or {} if h else {}
+        item["confianza_pct"] = (r.get("acierto_pct") if r.get("estado") in ("medido", "posible") else None)
         item["fuentes"] = v.get("fuentes") if isinstance(v.get("fuentes"), list) else None
         llegada = parse_utc(v.get("llegada_utc"))
         item["minutos"] = (
@@ -3118,6 +3159,9 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             },
             "nivel": calif.get("grado"),
             "etiqueta": calif.get("etiqueta"),
+            # Auditoría de la regla (01/12/2026): un nivel que no confirma ninguna medición
+            # (por ejemplo, viento del modelo en Tornquist) se muestra como "posible".
+            "nivel_confirmado": calif.get("confirmada") is not False,
             "resumen_ahora": datos.get("resumen_ahora"),
             # Lo que da el nivel (incluye lo detectado en los últimos minutos).
             "resumen": datos.get("resumen"),
@@ -3131,7 +3175,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             # mostraba el de Bahía para todas.
             "tiempo_actual": _tiempo_actual(loc),
             "llegada": llegada if isinstance(llegada, dict) else None,
-            "sobre_la_localidad": datos.get("sobre_la_localidad"),
+            "sobre_la_localidad": _con_acierto_sobre(datos.get("sobre_la_localidad"), aciertos),
             # Lluvia que ya cayó según el radar (mm en 1, 3 y 6 h).
             "acumulado_radar_mm": (
                 datos.get("acumulado_radar_mm")
@@ -3165,6 +3209,33 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             salida[-1]["aviso_llegada"] = None
             salida[-1]["encima"] = "tormenta" if estado == "encima_tormenta" else "lluvia"
 
+    return salida
+
+
+def _lluvia_por_track(radar_ts: Any) -> dict[str, str]:
+    """Categoría de lluvia (débil, moderada, fuerte, severa) del dBZ máximo de cada núcleo
+    de la última imagen, con la regla de la tarjeta (scripts/indices_fenomenos.py). Solo si
+    los núcleos son de la misma imagen que el seguimiento."""
+    try:
+        if str(BASE_DIR / "scripts") not in sys.path:
+            sys.path.insert(0, str(BASE_DIR / "scripts"))
+        import indices_fenomenos as fen
+    except Exception:
+        return {}
+    datos = read_json(NOWCAST_FILE) or {}
+    nc = datos.get("nowcast") if isinstance(datos.get("nowcast"), dict) else {}
+    if str(nc.get("actualizado") or datos.get("actualizado") or "")[:16] != str(radar_ts or "")[:16]:
+        return {}
+    salida = {}
+    for n in nc.get("nucleos_georreferenciados") or []:
+        if not isinstance(n, dict) or n.get("track_id") is None:
+            continue
+        dbz = n.get("dbz")
+        maximo = _num(dbz.get("max") if isinstance(dbz, dict) else dbz, 1)
+        if maximo is None:
+            continue
+        grado = fen.grado_lluvia_mm_h(fen.mm_h_desde_dbz(maximo))
+        salida[str(n["track_id"])] = fen.CATEGORIAS["lluvia"].get(grado, "")
     return salida
 
 
@@ -3202,6 +3273,7 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
     kmpx = _km_por_pixel()
     salida = []
     rayos = _rayos_posiciones(RAYOS_CELDA_MIN)
+    lluvia_nucleo = _lluvia_por_track(seguimiento.get("ultimo_radar_timestamp"))
 
     for t in seguimiento.get("tracks") or []:
         if not isinstance(t, dict):
@@ -3239,6 +3311,10 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
             "lon": pos[1],
             "intensidad": t.get("intensidad"),
             "nivel_intensidad": t.get("nivel_intensidad"),
+            # Auditoría de la regla (01/12/2026): el nombre de la lluvia sale del dBZ del
+            # núcleo con la MISMA escala que la tarjeta de cada localidad (indices_fenomenos),
+            # no del color (el color decía "fuerte" desde 34,5 dBZ y la tarjeta desde 31,5).
+            "lluvia_nucleo": lluvia_nucleo.get(tid),
             "direccion": t.get("direccion"),
             "rumbo_grados": _num(t.get("rumbo_grados"), 0),
             "velocidad_kmh": (

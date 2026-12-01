@@ -28,7 +28,12 @@ En cada ciclo:
 Qué se considera que pasó (escrito, con su razón):
 - Llegada de lluvia / tormenta: el radar ve 15,6 / 26,2 dBZ (los cortes de
   los avisos, escala corregida) en la zona de la localidad con 10 km de margen,
-  entre la imagen del aviso y la hora pronosticada + 20 min.
+  entre la imagen del aviso y la hora pronosticada + 20 min. Si llegó antes de
+  que el aviso se pudiera ver (anticipación de 0 min o menos) es un aviso TARDE:
+  no cuenta como acierto (auditoría de la regla, 01/12/2026).
+- Tormenta eléctrica sobre la localidad (en los próximos 30 min): el satélite
+  ve rayos a radio + 4 km de la localidad (error de ubicación del GLM) en ese
+  plazo.
 - Formación: aparece un núcleo NUEVO de 26,2 dBZ o más a 15 km o menos de la
   nube avisada dentro de los 60 min (si ya estaba en la imagen del aviso, no
   se cuenta: no es una tormenta que se forma).
@@ -78,6 +83,7 @@ CARPETA = DATA / "ia" / "verificador"
 ESTADO = CARPETA / "estado.json"
 RESUMEN = CARPETA / "resumen.json"
 CASOS = CARPETA / "casos"
+LOCALIDADES = BASE / "config" / "localidades.json"
 
 # Cortes (los mismos de los avisos; escala de dBZ corregida el 01/12/2026).
 UMBRAL_LLUVIA = 15.57
@@ -88,6 +94,8 @@ FORMACION_RADIO_KM = 15.0      # el centro del núcleo nuevo, cerca de la nube a
 FORMACION_PLAZO_MIN = 60.0     # la verificación estricta del aviso (bloque 5/8)
 AMBIENTE_PLAZO_MIN = 360.0
 FENOMENO_PLAZO_MIN = 60.0
+SOBRE_PLAZO_MIN = 30.0         # "sobre la localidad en los próximos 30 min"
+SOBRE_MARGEN_KM = 4.0          # error de ubicación de los rayos del GLM (igual que celdas_localidad)
 TOLERANCIA_LLEGADA_MIN = 20.0
 AGRUPAR_MIN = 25.0             # avisos seguidos de lo mismo = un aviso
 HUECO_RADAR_MAX_MIN = 30.0     # imágenes más separadas: no se sabe qué pasó
@@ -113,6 +121,10 @@ HERRAMIENTAS: dict[str, dict[str, str]] = {
                        "que_se_controla": "que la tormenta llegue antes de la hora dicha + 20 min"},
     "frase_lluvia": {"nombre": "Frase \"¿se acerca algo?\" (lluvia)",
                      "que_se_controla": "que la lluvia llegue antes de la hora dicha + 20 min"},
+    "frase_posible_tormenta": {"nombre": "Frase \"Posible tormenta acercándose, sin confirmar\"",
+                               "que_se_controla": "que la tormenta llegue antes de la hora dicha + 20 min"},
+    "sobre_localidad": {"nombre": "Tormenta eléctrica sobre la localidad",
+                        "que_se_controla": "que haya rayos sobre la localidad (radio + 4 km) en los 30 min siguientes"},
     "ya_llega": {"nombre": "\"Ya llega\" por estaciones",
                  "que_se_controla": "que la lluvia o tormenta llegue antes de la hora dicha + 20 min"},
     "formacion_posible": {"nombre": "Posible tormenta formándose",
@@ -132,7 +144,8 @@ HERRAMIENTAS: dict[str, dict[str, str]] = {
     "granizo": {"nombre": "Nivel de granizo",
                 "que_se_controla": "no hay medición automática de granizo"},
 }
-LLEGADAS = {"llegada_tormenta", "llegada_lluvia", "frase_tormenta", "frase_lluvia", "ya_llega"}
+LLEGADAS = {"llegada_tormenta", "llegada_lluvia", "frase_tormenta", "frase_lluvia", "frase_posible_tormenta",
+            "ya_llega"}
 
 
 # ------------------------------------------------------------
@@ -236,6 +249,34 @@ def rayos_10min(rayos: dict, ahora: datetime) -> int | None:
     return total
 
 
+def zonas_localidades() -> dict[str, tuple[float, float, float]]:
+    """(lat, lon, radio_km) de cada localidad (config/localidades.json)."""
+    salida = {}
+    for loc in leer(LOCALIDADES).get("localidades") or []:
+        la, lo = num(loc.get("lat")), num(loc.get("lon"))
+        if loc.get("id") and None not in (la, lo):
+            salida[loc["id"]] = (la, lo, num(loc.get("radio_km")) or 4.0)
+    return salida
+
+
+def rayos_por_localidad(rayos: dict, ahora: datetime, zonas: dict) -> dict[str, int] | None:
+    """Rayos de los últimos 10 min a radio + 4 km de cada localidad (None: datos viejos)."""
+    if not fresco(rayos.get("actualizado_utc"), ahora, EDAD_RAYOS_MAX_MIN):
+        return None
+    t0 = ahora.timestamp() - 600.0
+    salida = {k: 0 for k in zonas}
+    for r in rayos.get("rayos") or []:
+        if not isinstance(r, (list, tuple)) or len(r) < 3:
+            continue
+        la, lo, t = num(r[0]), num(r[1]), num(r[2])
+        if None in (la, lo, t) or not t0 <= t <= ahora.timestamp() + 60:
+            continue
+        for k, (zla, zlo, radio) in zonas.items():
+            if km(la, lo, zla, zlo) <= radio + SOBRE_MARGEN_KM:
+                salida[k] += int(num(r[3]) or 1) if len(r) > 3 else 1
+    return salida
+
+
 def observar(ahora: datetime, capas: dict, radar: dict, sup: dict, rayos: dict) -> dict:
     obs: dict[str, Any] = {"t": iso(ahora)}
     o = capas.get("observado_radar") if isinstance(capas.get("observado_radar"), dict) else {}
@@ -263,6 +304,9 @@ def observar(ahora: datetime, capas: dict, radar: dict, sup: dict, rayos: dict) 
     n = rayos_10min(rayos, ahora)
     if n is not None:
         obs["rayos_10min"] = n
+    rl = rayos_por_localidad(rayos, ahora, zonas_localidades())
+    if rl is not None:
+        obs["rayos_loc"] = rl
     return obs
 
 
@@ -320,6 +364,11 @@ def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict) -
                 salida.append({"h": f"llegada_{av['tipo']}", "loc": loc,
                                "hasta": iso(ahora + timedelta(minutes=m + TOLERANCIA_LLEGADA_MIN)),
                                "dice": {"min": round(m, 1), "clase": av.get("clase")}})
+            sobre = v.get("sobre_la_localidad")
+            if isinstance(sobre, dict):
+                salida.append({"h": "sobre_localidad", "loc": loc,
+                               "hasta": iso(ahora + timedelta(minutes=SOBRE_PLAZO_MIN)),
+                               "dice": {"min": num(sobre.get("minutos")), "probabilidad": num(sobre.get("probabilidad"))}})
             for clave, f in (v.get("fenomenos") or {}).items():
                 if not isinstance(f, dict):
                     continue
@@ -346,7 +395,8 @@ def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict) -
             if not isinstance(v, dict):
                 continue
             e = v.get("estado")
-            tipo_f = "tormenta" if e in ("tormenta", "tormenta_llegando") else "lluvia" if e == "lluvia" else None
+            tipo_f = ("tormenta" if e in ("tormenta", "tormenta_llegando") else "lluvia" if e == "lluvia"
+                      else "posible_tormenta" if e == "tormenta_sin_confirmar" else None)
             lleg = parse(v.get("llegada_utc"))
             if tipo_f and lleg is not None:
                 salida.append({"h": f"frase_{tipo_f}", "loc": loc,
@@ -432,7 +482,8 @@ def resolver_llegada(ep: dict, serie: list[tuple[datetime, dict]]) -> dict:
     for t, o in ventana:
         if (o.get("r10") or {}).get(ep["loc"], 0.0) >= umbral:
             ant = round((t - parse(ep["desde"])).total_seconds() / 60.0, 1)
-            return {"resultado": "cumplido", "llego_utc": iso(t), "anticipacion_min": ant}
+            # Llegó antes de que el aviso se pudiera ver: aviso tarde, no es un acierto.
+            return {"resultado": "cumplido" if ant > 0 else "tarde", "llego_utc": iso(t), "anticipacion_min": ant}
     if not _cubierta(ventana, desde, hasta):
         return {"resultado": "sin_datos"}
     return {"resultado": "no_cumplido"}
@@ -492,6 +543,18 @@ def resolver_ambiente(ep: dict, obs: list[dict]) -> dict:
     return {"resultado": "no_cumplido"}
 
 
+def resolver_sobre(ep: dict, obs: list[dict]) -> dict:
+    """Rayos sobre la localidad (radio + 4 km) entre que el aviso se vio y su plazo."""
+    desde, hasta = parse(ep["desde"]), parse(ep["hasta"])
+    lista = [o["rayos_loc"] for o in obs if "rayos_loc" in o
+             and desde <= (parse(o.get("t")) or desde) <= hasta + timedelta(minutes=10)]
+    if any((r or {}).get(ep["loc"], 0) > 0 for r in lista):
+        return {"resultado": "cumplido"}
+    if len(lista) < 2:
+        return {"resultado": "sin_datos"}
+    return {"resultado": "no_cumplido"}
+
+
 def resolver_estacion(ep: dict, obs: list[dict]) -> dict:
     """Viento, lluvia por radar y rayos "severa", contra la estación de la localidad."""
     desde, hasta = parse(ep["desde"]), parse(ep["hasta"])
@@ -536,7 +599,8 @@ def resolver(estado: dict, ahora: datetime) -> list[dict]:
             continue
         h = ep["h"]
         por_radar = h in LLEGADAS or h.startswith("formacion")
-        listo = (ultimo_radar is not None and ultimo_radar >= hasta) if por_radar else ahora >= hasta
+        listo = ((ultimo_radar is not None and ultimo_radar >= hasta) if por_radar
+                 else ahora >= hasta + timedelta(minutes=10) if h == "sobre_localidad" else ahora >= hasta)
         vencido = (ahora - hasta).total_seconds() / 60.0 > SIN_RADAR_RESOLVER_MIN
         if not listo and not vencido:
             quedan.append(ep)
@@ -547,6 +611,8 @@ def resolver(estado: dict, ahora: datetime) -> list[dict]:
             res = resolver_formacion(ep, serie)
         elif h.startswith("ambiente"):
             res = resolver_ambiente(ep, obs)
+        elif h == "sobre_localidad":
+            res = resolver_sobre(ep, obs)
         else:
             res = resolver_estacion(ep, obs)
         hechos.append({**ep, **res, "resuelto_utc": iso(ahora)})
@@ -625,8 +691,8 @@ def resumen(estado: dict, ahora: datetime) -> dict:
     herramientas = {}
     for h, info in HERRAMIENTAS.items():
         a = (estado.get("acumulado") or {}).get(h) or {}
-        cumplidos, no = a.get("cumplido", 0), a.get("no_cumplido", 0)
-        casos = cumplidos + no
+        cumplidos, no, tarde = a.get("cumplido", 0), a.get("no_cumplido", 0), a.get("tarde", 0)
+        casos = cumplidos + no + tarde
         pct = round(100.0 * cumplidos / casos, 1) if casos else None
         if h == "granizo":
             estado_h = "sin forma de medir"
@@ -642,7 +708,7 @@ def resumen(estado: dict, ahora: datetime) -> dict:
         ants = [x for x in a.get("anticipaciones") or [] if x > 0]
         if h in LLEGADAS or h.startswith("llegada") or h.startswith("formacion"):
             item["anticipacion_mediana_min"] = _mediana(ants)
-            item["cumplidos_tarde"] = sum(1 for x in a.get("anticipaciones") or [] if x <= 0)
+            item["cumplidos_tarde"] = tarde
         pas_av, pas_sin = a.get("pasaron_avisadas", 0), a.get("pasaron_sin_aviso", 0)
         if pas_av + pas_sin:
             item["pasaron"] = pas_av + pas_sin

@@ -154,7 +154,7 @@ function pintarTiempo() {
   // De dónde sale cada dato: estación (con su edad) o modelo.
   const f = t.fuentes || {};
   const partes = [["temperatura", "Temperatura"], ["viento", "Viento"], ["rafagas", "Ráfagas"], ["humedad", "Humedad"], ["presion", "Presión"], ["precipitacion", "Lluvia"]]
-    .map(([k, nombre]) => `${nombre}: ${f[k] || (k === "rafagas" && f.viento ? "sin medición" : (t.fuente_modelo || "modelo europeo"))}`);
+    .map(([k, nombre]) => `${nombre}: ${f[k] || (k === "rafagas" && f.viento ? "sin medición" : k === "precipitacion" && t.lluvia_sin_medicion ? t.lluvia_sin_medicion : (t.fuente_modelo || "modelo europeo"))}`);
   $("fuenteTiempo").textContent = t.disponible ? "De dónde sale cada dato · " + partes.join(" · ") : "";
 }
 
@@ -187,6 +187,8 @@ function pintarPrediccion(loc, conCuenta) {
   const avisoTipo = loc && loc.aviso_llegada && loc.aviso_llegada.tipo;
   caja.classList.toggle("oculto", !!conCuenta &&
     (/^(tormenta|encima)/.test(p.estado || "") || (avisoTipo === "lluvia" && /^lluvia/.test(p.estado || ""))));
+  // Pedido de Lucas (01/12/2026, 16:29): el cartel "Nada se acerca en las próximas 2 horas" no se muestra.
+  if (p.estado === "nada") caja.classList.add("oculto");
   caja.dataset.e = p.estado || "sin_datos";
   caja.innerHTML = esc(texto) + (extra.length ? `<small>${esc(extra.join(" · "))}</small>` : "");
 }
@@ -195,42 +197,18 @@ function pintarPrediccion(loc, conCuenta) {
 // Por la escala de nombres, la de menos de 35 dBZ se dice podría llegar (sin adjetivo).
 const CLASE_TXT = { fuerte: "Tormenta fuerte", moderada: "Tormenta", debil: "Tormenta" };
 function avisoLlegadaHtml(av, nombre) {
+  // Pedido de Lucas (01/12/2026, 16:29): solo dos renglones, qué puede llegar y su certeza.
   const m = num(av.minutos_desde_ahora);
   const que = av.tipo === "lluvia" ? "Lluvia" : (CLASE_TXT[av.clase] || "Tormenta");
   const ac = av.acierto;
-  let acierto = "";
-  if (ac && num(ac.de_cada_10) !== null) {
-    acierto = `Acierta ${fmt(ac.de_cada_10)} de cada 10 (medido en vivo, ${fmt(ac.avisos)} avisos` +
-      (av.clase && ac.medido_con === "todas" ? ` de todas las tormentas: todavía hay pocos casos de esta fuerza` : "") + ")" +
-      (num(ac.anticipacion_mediana_min) > 0 ? ` · suele avisar ~${fmt(ac.anticipacion_mediana_min)} min antes` : "");
-  } else {
-    acierto = "Acierto todavía sin medir";
-  }
-  if (m === null || m <= 2) {
-    return `<div class="cuenta-txt"><strong>${esc(que)} llegando ahora a ${esc(nombre)}</strong><br><small>${esc(acierto)}</small>`;
-  }
-  const hora = horaLocal(new Date(Date.now() + m * 60000).toISOString());
-  // Con 6 de cada 10 o menos, el aviso dice "Posible" (pedido de Lucas, 01/12/2026).
-  const posible = !ac || num(ac.de_cada_10) === null || num(ac.de_cada_10) <= 6;
-  const titulo = av.tipo === "tormenta" && av.clase === "debil" ? `Podría llegar tormenta a ${nombre}`
-    : posible ? `Posible ${que.toLowerCase()} en ${nombre}` : `${que} llega a ${nombre}`;
-  const margen = num(av.margen_min) !== null ? ` (± ${fmt(av.margen_min)} min)` : "";
-  return `<div class="cuenta-min"><b>${esc(fmt(m))}</b><span>min</span></div>
-    <div class="cuenta-txt"><strong>${esc(titulo)}</strong><br>cerca de las ${esc(hora)}${esc(margen)}<br><small>${esc(acierto)}</small>`;
-}
-
-/* Plan 2, bloque 9: cuánto trae lo que llega, en números (los que calculó la estructura;
-   si un número no está, no se inventa). */
-function cuantoLlega(loc) {
-  const a = loc && loc.al_llegar;
-  if (!a) return "";
-  const p = [];
-  const ll = a.lluvia || {}, vi = a.viento || {}, gr = a.granizo || {}, el = a.electrica || {};
-  if (num(ll.mm_h) > 0) p.push(`~${fmt(ll.mm_h, ll.mm_h < 10 ? 1 : 0)} mm/h`);
-  if (num(vi.rafaga_kmh) > 0) p.push(`ráfagas ~${fmt(vi.rafaga_kmh)} km/h`);
-  if (num(el.tasa_por_min) > 0) p.push(`${fmt(el.tasa_por_min, 1)} rayos/min`);
-  if (num(gr.grado) > 0 && gr.categoria) p.push(`granizo ${gr.categoria}`);
-  return p.join(" · ");
+  const d10 = ac ? num(ac.de_cada_10) : null;
+  const certeza = d10 === null ? "Certeza sin medir"
+    : `Certeza ${fmt(d10)}/10` + (ac.medido_con === "verificador" ? "" : " en seguimiento");
+  const posible = d10 === null || d10 <= 6;
+  const titulo = m === null || m <= 2 ? `${que} llegando ahora a ${nombre}`
+    : av.tipo === "tormenta" && (av.clase === "debil" || posible) ? `Podría llegar ${que.toLowerCase()} a ${nombre}`
+    : posible ? `Podría llegar ${que.toLowerCase()} a ${nombre}` : `${que} llega a ${nombre}`;
+  return `<div class="cuenta-txt"><strong>${esc(titulo)}</strong><br><small>${esc(certeza)}</small>`;
 }
 
 function pintarTormenta() {
@@ -247,11 +225,17 @@ function pintarTormenta() {
   const n = num(loc.nivel) || 0;
   nivel.dataset.n = String(n);
   $("foco").dataset.n = String(n);
-  // Un 4 sin confirmar por una estación es "posible severo".
-  nivel.textContent = n === 4 && /^posible/i.test(loc.etiqueta || "") ? "Nivel 4 · Posible severo" : (NIVEL_TXT[n] || "Nivel " + n);
+  // Un 4 sin confirmar por una estación es "posible severo". Auditoría de la regla
+  // (01/12/2026): cualquier nivel que no confirma una medición (por ejemplo, el viento
+  // del modelo en Tornquist) también se dice "posible".
+  const sinConfirmar = n > 0 && loc.nivel_confirmado === false;
+  nivel.textContent = n === 4 && (sinConfirmar || /^posible/i.test(loc.etiqueta || "")) ? "Nivel 4 · Posible severo"
+    : sinConfirmar ? (NIVEL_TXT[n] || "Nivel " + n).replace("· ", "· Posible ").replace(/Posible (\S)/, (m, c) => "Posible " + c.toLowerCase())
+    : (NIVEL_TXT[n] || "Nivel " + n);
   // El título va con el nivel (incluye lo de los últimos minutos); si ahora
   // es distinto, se aclara abajo para que no parezca una contradicción.
-  const titulo = loc.resumen || loc.resumen_ahora || (n ? loc.etiqueta : "Sin lluvia ni tormentas");
+  const titulo = (sinConfirmar ? "Posible (sin medición que lo confirme): " : "") +
+    (loc.resumen || loc.resumen_ahora || (n ? loc.etiqueta : "Sin lluvia ni tormentas"));
   // Bloque 5 (30/11/2026): tormenta que se forma cerca, antes de verse en el radar.
   // Plan 2, bloque 8: con su acierto medido en vivo ("sin medir" hasta 30 casos).
   const fm = loc.formacion && loc.formacion.medicion;
@@ -266,22 +250,25 @@ function pintarTormenta() {
   const av = loc.aviso_llegada;
   // Plan 2, bloque 6 (01/12/2026): un solo aviso de llegada, con su acierto medido en vivo.
   if (av && !loc.sobre_la_localidad && !loc.encima) {
-    const cuanto = cuantoLlega(loc);
-    caja.innerHTML = avisoLlegadaHtml(av, loc.nombre) +
-      (cuanto ? `<span class="al-llegar">Al llegar: ${esc(cuanto)}</span>`
-        : loc.resumen_al_llegar && av.tipo === "tormenta" ? `<span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
+    caja.innerHTML = avisoLlegadaHtml(av, loc.nombre) + `</div>`;
     caja.classList.remove("oculto");
   } else if (min !== null && min > 2) {
-    const hora = new Date(Date.now() + min * 60000);
-    caja.innerHTML = `<div class="cuenta-min"><b>${esc(fmt(min))}</b><span>min</span></div>
-      <div class="cuenta-txt">para que llegue a ${esc(loc.nombre)}<br><strong>cerca de las ${esc(horaLocal(hora.toISOString()))}</strong>` +
-      (loc.resumen_al_llegar ? `<br><span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
+    // Sin aviso único (cadena vieja): el mismo cartel corto, sin certeza medida.
+    caja.innerHTML = avisoLlegadaHtml({ tipo: "tormenta", minutos_desde_ahora: min }, loc.nombre) + `</div>`;
     caja.classList.remove("oculto");
   } else if (loc.sobre_la_localidad || min !== null || loc.encima) {
     // Sin rayos cerca es lluvia, no tormenta (30/11/2026). 01/12/2026: también
     // cuando el radar ya mide lluvia encima (antes salía "llega en 60 min").
     const conRayosLoc = loc.encima === "tormenta" || num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
-    caja.innerHTML = `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`;
+    // Auditoría de la regla (01/12/2026): "sobre la localidad en los próximos 30 min" no es
+    // "está sobre": se dice lo que dice la estructura, con su acierto del verificador.
+    const sob = loc.sobre_la_localidad;
+    const enCamino = sob && !loc.encima && min === null && num(sob.minutos) !== null && num(sob.minutos) > 0;
+    const sm = sob && sob.medicion;
+    const sobAc = sm && (sm.estado === "medido" || sm.estado === "posible") ? `Acierta ${fmt(sm.de_cada_10)} de cada 10` : "Acierto todavía sin medir";
+    caja.innerHTML = enCamino
+      ? `<div class="cuenta-txt"><strong>Posible tormenta eléctrica sobre ${esc(loc.nombre)} en los próximos 30 min</strong><br><small>${esc(sobAc)}</small></div>`
+      : `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`;
     caja.classList.remove("oculto");
   } else {
     caja.classList.add("oculto");
@@ -462,7 +449,9 @@ function pintarLocalidades() {
 const INTENSIDAD_TXT = { DEBIL: "Lluvia débil", MODERADO: "Lluvia moderada", FUERTE: "Lluvia fuerte", INTENSO: "Lluvia fuerte", MUY_FUERTE: "Lluvia fuerte" };
 const esTormenta = t => num(t.rayos_cerca) > 0;
 function nombreCelda(t) {
-  const lluvia = INTENSIDAD_TXT[t.nivel_intensidad] || "Eco de lluvia";
+  // Auditoría de la regla (01/12/2026): la lluvia se nombra con la misma escala que la
+  // tarjeta de la localidad (dBZ del núcleo -> mm/h); el color queda solo si falta el dBZ.
+  const lluvia = t.lluvia_nucleo ? "Lluvia " + t.lluvia_nucleo : (INTENSIDAD_TXT[t.nivel_intensidad] || "Eco de lluvia");
   return esTormenta(t) ? `Tormenta · ${lluvia.toLowerCase()}` : lluvia;
 }
 const TENDENCIA_TXT = { FORTALECIENDOSE: "creciendo", CRECIENDO: "creciendo", DEBILITANDOSE: "debilitándose", ESTABLE: "estable" };
@@ -1053,15 +1042,16 @@ function pintarMeteo(intel, radar, pred) {
     frame_radar: horaLocal(radar.frame_actual_utc), edad_min: radar.frame_edad_minutos, estado_radar: radar.estado_radar,
     retrasado: radar.radar_retrasado ? "sí" : "no", nucleos_detectados: (radar.nucleos || []).length,
     sincronizados: intel.sincronizacion ? (intel.sincronizacion.sincronizados ? "sí" : "no") : "—",
-    nowcast: horaLocal(intel.sincronizacion && intel.sincronizacion.nowcast), calidad_datos: storm.calidad_datos,
-    calidad_seguimiento: storm.calidad_tracking, confianza_modelo: storm.confianza_modelo
+    nowcast: horaLocal(intel.sincronizacion && intel.sincronizacion.nowcast)
   })));
 
   const nuc = (radar.nucleos || []).map(n => {
     const g = n.georreferencia || {}, m = n.movimiento || {}, d = n.dbz || {};
-    return [n.track_id ?? n.nucleo_id, fmt(d.max, 1), fmt(d.p95, 1), n.nivel_intensidad || "—", fmt(g.distancia_bahia_km), punto(m.direccion_grados) || "—", m.tendencia || "—", fmt(m.cambio_area_pct), fmt(m.confianza_track, 2)];
+    return [n.track_id ?? n.nucleo_id, fmt(d.max, 1), fmt(d.p95, 1), fmt(g.distancia_bahia_km), punto(m.direccion_grados) || "—", m.tendencia || "—", fmt(m.cambio_area_pct)];
   });
-  partes.push(bloque("Núcleos del radar", nuc.length ? tabla(["Celda","dBZ máx","dBZ p95","Intensidad","Dist. BB km","Va hacia","Tendencia","Área %","Conf."], nuc) : '<p class="pie">Sin núcleos.</p>'));
+  // Auditoría de la regla (01/12/2026): sin la "Intensidad" por color (otra escala que la
+  // de la tarjeta) ni la "Conf." (un puntaje que nunca se midió).
+  partes.push(bloque("Núcleos del radar", nuc.length ? tabla(["Celda","dBZ máx","dBZ p95","Dist. BB km","Va hacia","Tendencia","Área %"], nuc) : '<p class="pie">Sin núcleos.</p>'));
 
   const locs = tipo.localidades || {};
   const filasLoc = Object.keys(locs).map(k => {
@@ -1085,7 +1075,10 @@ function pintarMeteo(intel, radar, pred) {
 
   partes.push(bloque("Aeropuerto (SAZB)", kv(meteo.observacion_sazb, ["estacion","obsTime_utc","edad_minutos","temperatura_c","punto_rocio_c","viento_kt","direccion_viento","presion_hpa","visibilidad_millas"])));
 
-  const res = evol.resumen || {};
+  // Auditoría de la regla (01/12/2026): fuera las "probabilidades" de intensificarse o
+  // debilitarse y la "confianza" (nunca se midieron); quedan los errores medidos.
+  const res = Object.fromEntries(Object.entries(evol.resumen || {}).filter(([k]) =>
+    !/^promedio_(intensificacion|debilitamiento|confianza)$/.test(k)));
   const met = res.metricas_por_horizonte || {};
   const filasH = Object.keys(met).map(h => { const m = met[h] || {}; return [h + " min", ...Object.keys(m).slice(0, 4).map(k => typeof m[k] === "number" ? fmt(m[k], 1) : String(m[k]))]; });
   const cabH = Object.keys(met).length ? ["Horizonte", ...Object.keys(met[Object.keys(met)[0]] || {}).slice(0, 4).map(ETIQ)] : [];
@@ -1096,8 +1089,10 @@ function pintarMeteo(intel, radar, pred) {
   const filasG = Object.keys(prod).map(k => { const p = prod[k] || {}, s = p.statistics || {}, src = p.source || {}; return [k, p.status || "—", fmt(src.age_minutes, 1), fmt(s.min, 1), fmt(s.p10, 1), fmt(s.mean, 1)]; });
   partes.push(bloque("Satélite GOES-19", kv({ adquisicion: g.acquisition, generado: horaLocal(g.generated_at_utc) }) + (filasG.length ? tabla(["Producto","Estado","Edad min","Mín","p10","Media"], filasG) : "")));
 
-  partes.push(bloque("Motor de decisión", kv({ estado: storm.estado, clasificacion: storm.clasificacion_meteorologica, indice_hibrido: storm.indice_hibrido_severidad, duracion_estimada_min: storm.duracion_estimada_minutos, probabilidades: storm.interpretacion_probabilidades }) +
-    ((storm.razones || []).length ? '<p class="subt">Razones</p><ul class="lista">' + storm.razones.map(r => `<li>${esc(r)}</li>`).join("") + "</ul>" : "")));
+  // Auditoría de la regla (01/12/2026): el motor viejo (Storm Engine) mostraba un "índice
+  // híbrido de severidad", una duración y porcentajes que nunca se midieron, y decía
+  // "sin tormenta" mientras la región tenía tormentas con rayos. Se saca de la página;
+  // lo que vale es la tarjeta de cada localidad.
 
   $("meteoContenido").innerHTML = partes.join("");
   document.querySelectorAll("#meteoContenido details").forEach((d, i) => {

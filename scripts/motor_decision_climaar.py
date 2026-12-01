@@ -306,6 +306,20 @@ def optical_flow_evidence(flujo, nowcast):
 # (herramientas/simular_envolvente.py, docs/VALIDACION_NOWCAST_CAPAS.md).
 CONFIABILIDAD_5B = {"casos": 100, "llego": 76, "se_desvio": 0, "se_deshizo": 0,
                     "fuente": "nowcast_capas, simulación de 26 días"}
+VERIFICADOR_RESUMEN = BASE / "data/ia/verificador/resumen.json"
+
+
+def confiabilidad_5b():
+    """Auditoría de la regla (01/12/2026): cuando el verificador único ya midió el aviso de
+    llegada de tormenta (30 casos o más), manda lo medido en vivo; hasta entonces queda la
+    simulación de 26 días (no se muestra: solo decide si lo que llega sube el nivel)."""
+    r = ((load(VERIFICADOR_RESUMEN) if VERIFICADOR_RESUMEN.exists() else {}) or {})
+    r = ((r.get("herramientas") or {}).get("llegada_tormenta") or {}) if isinstance(r, dict) else {}
+    casos, cumplidos = r.get("casos"), r.get("cumplidos")
+    if r.get("estado") in ("medido", "posible") and casos and cumplidos is not None:
+        return {"casos": int(casos), "llego": int(cumplidos), "se_desvio": 0, "se_deshizo": 0,
+                "fuente": "verificador único (en vivo)"}
+    return CONFIABILIDAD_5B
 
 
 # Con menos avisos que estos, el acierto de una fuerza todavía no se muestra
@@ -342,7 +356,7 @@ def aviso_llegada(tipo, eta, dbz, acierto, hora):
 def llegadas_5b(flujo, capas=None):
     """Llegadas que se ven: desde el 20/11/2026 salen del nowcast en capas (5b).
 
-    Para cada localidad, la primera llegada de tormenta (>= 35 dBZ) a su zona
+    Para cada localidad, la primera llegada de tormenta (>= 26,2 dBZ, escala corregida) a su zona
     con 10 km de margen, grado "probable" (2 de 25 caminos): es lo validado en
     vivo y en simulación. La llegada "justo sobre la localidad" de tormenta NO
     se usa (todavía falla demasiado). El dBZ al llegar es el máximo que el 5b
@@ -589,7 +603,7 @@ def tipo_por_localidades(flujo, rayos, ambiente, radar_ok, sincronizado):
                 "lluvia_3h_mm": finite(d.get("lluvia_3h_mm")),
                 "lluvia_6h_mm": finite(d.get("lluvia_6h_mm")),
                 "confiabilidad_llegada": (
-                    CONFIABILIDAD_5B if (flujo or {}).get("fuente_llegadas") == "nowcast_capas"
+                    confiabilidad_5b() if (flujo or {}).get("fuente_llegadas") == "nowcast_capas"
                     else confiabilidad_llegada(
                         loc_id, finite(lleg.get("eta_desde_ahora_min")), finite(lleg.get("dbz_al_llegar")), tabla)),
             },
@@ -700,7 +714,10 @@ def tendencia(actual, previo):
     return "estables"
 
 
-LIMITES_FUENTES_MIN = {"radar": 30, "satelite": 30, "rayos": 15, "modelo": 90, "estaciones": 30}
+# Auditoría de la regla (01/12/2026): el radar con el mismo límite que la página, el
+# verificador y el nowcast (40 min); antes 30 acá y 40 en la página: con 30-40 min la página
+# decía "radar actualizado" y esto "radar atrasado".
+LIMITES_FUENTES_MIN = {"radar": 40, "satelite": 30, "rayos": 15, "modelo": 90, "estaciones": 30}
 
 
 def _edad_min(texto, ahora):

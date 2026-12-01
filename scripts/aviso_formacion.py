@@ -20,15 +20,19 @@ Toma las nubes en crecimiento que encontró el satélite (goes19/formacion.py,
 en goes19_state.json -> formacion_satelite) y:
 
 1. Control con el radar (imagen actual.png, la misma del ciclo): si en ese
-   lugar ya hay eco de tormenta (35 dBZ o más) o un núcleo del radar, no es
-   una tormenta nueva sino una que crece (de eso se ocupa el punto 4). Si no
-   hay eco, o hay eco débil (20 a 35 dBZ), es una tormenta en formación.
+   lugar ya hay eco de tormenta (26,2 dBZ o más, escala corregida) o un núcleo
+   del radar, no es una tormenta nueva sino una que crece (de eso se ocupa el
+   punto 4). Si no hay eco, o hay eco débil (15,6 a 26,2 dBZ), es una tormenta
+   en formación.
 2. Grado (calibrado con la simulación del 13/11 y el 19/11):
    - 0: tope todavía sobre -10 °C (casi nunca llega a tormenta), o tope muy
      frío sin nada de precipitación en el radar (nube alta).
    - 1 vigilancia: nube que crece, sin confirmación.
    (30/11/2026, verificación estricta: ver calificar.) 2 probable = "Posible
-   tormenta formándose" (61 %); 3 inminente = "Se está formando una tormenta" (94 %).
+   tormenta formándose"; 3 inminente = "Se está formando una tormenta". El 61 % y
+   el 94 % del 30/11 ya no valen (escala vieja e índice de elevación sin guardar):
+   juntos, los dos grados acertaron 74 % (72 de 97) el 01/12, y el acierto de cada
+   grado lo mide el verificador único ("sin medir" hasta 30 casos).
    - 3 inminente: eco débil o rayo con el tope ya bajo -20 °C.
    Se guarda además un potencial con reglas graduales (estilo SATCAST:
    enfriamiento en 10 y 20 min, cruce de 0 °C, hielo, altura sobre el 0 °C,
