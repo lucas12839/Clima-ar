@@ -42,7 +42,7 @@ class ObservationFreshnessTests(unittest.TestCase):
         # 01/12/2026 (bloque 1 del plan 2): solo Bahía Blanca Aero llega a tiempo.
         self.assertEqual([s["wigos_id"] for s in smn_catalog], ["0-20000-0-87750"])
         self.assertEqual({s["wigos_id"] for s in smn_catalog}, set(SMN_STATIONS))
-        self.assertEqual(len(bcp_catalog), 10)
+        self.assertEqual(len(bcp_catalog), 12)
 
 
 if __name__ == "__main__":
