@@ -209,7 +209,10 @@ function avisoLlegadaHtml(av, nombre) {
     return `<div class="cuenta-txt"><strong>${esc(que)} llegando ahora a ${esc(nombre)}</strong><br><small>${esc(acierto)}</small>`;
   }
   const hora = horaLocal(new Date(Date.now() + m * 60000).toISOString());
-  const titulo = av.tipo === "tormenta" && av.clase === "debil" ? `Podría llegar tormenta a ${nombre}` : `${que} llega a ${nombre}`;
+  // Con 6 de cada 10 o menos, el aviso dice "Posible" (pedido de Lucas, 01/12/2026).
+  const posible = !ac || num(ac.de_cada_10) === null || num(ac.de_cada_10) <= 6;
+  const titulo = av.tipo === "tormenta" && av.clase === "debil" ? `Podría llegar tormenta a ${nombre}`
+    : posible ? `Posible ${que.toLowerCase()} en ${nombre}` : `${que} llega a ${nombre}`;
   const margen = num(av.margen_min) !== null ? ` (± ${fmt(av.margen_min)} min)` : "";
   return `<div class="cuenta-min"><b>${esc(fmt(m))}</b><span>min</span></div>
     <div class="cuenta-txt"><strong>${esc(titulo)}</strong><br>cerca de las ${esc(hora)}${esc(margen)}<br><small>${esc(acierto)}</small>`;
