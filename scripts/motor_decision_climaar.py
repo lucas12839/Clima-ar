@@ -308,6 +308,37 @@ CONFIABILIDAD_5B = {"casos": 100, "llego": 76, "se_desvio": 0, "se_deshizo": 0,
                     "fuente": "nowcast_capas, simulación de 26 días"}
 
 
+# Con menos avisos que estos, el acierto de una fuerza todavía no se muestra
+# (se muestra el de todas las tormentas).
+AVISOS_MIN_CLASE = 30
+
+
+def aviso_llegada(tipo, eta, dbz, acierto, hora):
+    """El aviso único de llegada (plan de trabajo 2, bloque 6): tipo, fuerza, minutos
+    desde ahora y cuántas veces acertó en vivo lo mismo (5b, tormenta o lluvia a
+    <= 10 km en la hora siguiente)."""
+    from nowcast_capas import AVISO_GRADO_ZONA, clase_tormenta
+
+    base = f"{tipo}|{AVISO_GRADO_ZONA[0]}|{AVISO_GRADO_ZONA[1]}"
+    clase = clase_tormenta(dbz) if tipo == "tormenta" else None
+    medido, r = "todas", acierto.get(base) or {}
+    if clase and ((acierto.get(f"{base}|{clase}") or {}).get("avisos") or 0) >= AVISOS_MIN_CLASE:
+        medido, r = clase, acierto[f"{base}|{clase}"]
+    avisos = r.get("avisos") or 0
+    fa = finite(r.get("falsas_alarmas_pct"))
+    h = hora.get(tipo) or {}
+    return {
+        "tipo": tipo,
+        "clase": clase,
+        "minutos_desde_ahora": eta,
+        "dbz": dbz,
+        "acierto": ({"avisos": avisos, "acierto_pct": round(100.0 - fa, 1),
+                     "de_cada_10": int(round((100.0 - fa) / 10.0)), "medido_con": medido}
+                    if avisos and fa is not None else None),
+        "margen_min": finite(h.get("margen_80_min")) if (h.get("casos") or 0) >= AVISOS_MIN_CLASE else None,
+    }
+
+
 def llegadas_5b(flujo, capas=None):
     """Llegadas que se ven: desde el 20/11/2026 salen del nowcast en capas (5b).
 
@@ -333,6 +364,8 @@ def llegadas_5b(flujo, capas=None):
     out = copy.deepcopy(flujo)
     out["fuente_llegadas"] = "nowcast_capas"
     locs = out.setdefault("localidades", {})
+    acierto = ((capas.get("validacion_automatica") or {}).get("llegadas_proxima_hora") or {})
+    hora = ((capas.get("validacion_automatica") or {}).get("hora_llegada") or {})
     for loc_id, c in (capas.get("localidades") or {}).items():
         l5 = (((c.get("llegada_proxima_hora") or {}).get("tormenta") or {}).get("probable") or {})
         eta = finite(l5.get("hasta_10km"))
@@ -349,6 +382,14 @@ def llegadas_5b(flujo, capas=None):
         ll["eta_desde_ahora_min"] = eta
         ll["dbz_al_llegar"] = dbz
         ll["fuente"] = "nowcast_capas: tormenta a <= 10 km de la localidad, grado probable"
+        # Bloque 6: un solo aviso por localidad (tormenta; si no, lluvia), con su acierto medido.
+        eta_l = finite((((c.get("llegada_proxima_hora") or {}).get("lluvia") or {}).get("probable") or {}).get("hasta_10km"))
+        aviso = None
+        if eta is not None:
+            aviso = aviso_llegada("tormenta", eta, dbz, acierto, hora)
+        elif eta_l is not None:
+            aviso = aviso_llegada("lluvia", eta_l, None, acierto, hora)
+        ll["aviso"] = aviso
         if loc_id == "bahia_blanca":
             b = out.setdefault("bahia_blanca", {})
             b["eta_tormenta_desde_ahora_min_flujo_optico"] = b.get("eta_tormenta_desde_ahora_min")
@@ -540,6 +581,7 @@ def tipo_por_localidades(flujo, rayos, ambiente, radar_ok, sincronizado):
         if sup_locs.get(loc_id):
             ev["estaciones"] = sup_locs[loc_id].get("nombres")
         ev["sobre_la_localidad"] = sobre_la_localidad(loc_id, celdas, radar_al_dia)
+        ev["aviso_llegada"] = lleg.get("aviso") if radar_al_dia else None
         salida[loc_id] = ev
     return salida
 
