@@ -3098,6 +3098,17 @@ def _localidades_resumen() -> list[dict[str, Any]]:
                 for k in ("lluvia", "viento", "granizo", "electrica")
             },
         })
+        # 01/12/2026 (Tornquist, 02:06): la frase decía "Lluvia sobre Tornquist en
+        # este momento" y la cuenta regresiva, "60 min para que llegue". Si el
+        # radar ya mide lluvia o tormenta encima (la regla de la frase), no hay
+        # nada que "llegue": se saca la cuenta para que la página y Facebook no
+        # se contradigan. No se agrega ningún aviso nuevo.
+        estado = str((salida[-1].get("prediccion") or {}).get("estado") or "")
+        if estado.startswith("encima_"):
+            salida[-1]["minutos_hasta_llegada"] = None
+            salida[-1]["resumen_al_llegar"] = None
+            salida[-1]["al_llegar"] = None
+            salida[-1]["encima"] = "tormenta" if estado == "encima_tormenta" else "lluvia"
 
     return salida
 

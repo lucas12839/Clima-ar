@@ -192,7 +192,7 @@ function pintarTormenta() {
   const loc = localidadActual();
   const nivel = $("nivelGeneral");
   $("focoNombre").textContent = loc ? loc.nombre : "—";
-  pintarPrediccion(loc, loc && loc.con_datos && (num(loc.minutos_hasta_llegada) !== null || loc.sobre_la_localidad));
+  pintarPrediccion(loc, loc && loc.con_datos && (num(loc.minutos_hasta_llegada) !== null || loc.sobre_la_localidad || loc.encima));
   if (!loc || !loc.con_datos) {
     nivel.dataset.n = "0"; nivel.textContent = "Sin datos"; $("foco").dataset.n = "0";
     $("resumenLocal").textContent = "Todavía no hay análisis para esta localidad.";
@@ -222,9 +222,10 @@ function pintarTormenta() {
       <div class="cuenta-txt">para que llegue a ${esc(loc.nombre)}<br><strong>cerca de las ${esc(horaLocal(hora.toISOString()))}</strong>` +
       (loc.resumen_al_llegar ? `<br><span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
     caja.classList.remove("oculto");
-  } else if (loc.sobre_la_localidad || min !== null) {
-    // Sin rayos cerca es lluvia, no tormenta (30/11/2026).
-    const conRayosLoc = num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
+  } else if (loc.sobre_la_localidad || min !== null || loc.encima) {
+    // Sin rayos cerca es lluvia, no tormenta (30/11/2026). 01/12/2026: también
+    // cuando el radar ya mide lluvia encima (antes salía "llega en 60 min").
+    const conRayosLoc = loc.encima === "tormenta" || num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
     caja.innerHTML = `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`;
     caja.classList.remove("oculto");
   } else {
