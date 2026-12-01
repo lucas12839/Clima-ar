@@ -32,11 +32,9 @@ import numpy as np
 
 # Cortes por defecto (los define la simulación; ver docs/ETAPA_G.md).
 PARAMETROS_DEFECTO: dict[str, Any] = {
-    # Escala corregida el 01/12/2026: 26,19 y 33,27 son los mismos píxeles que
-    # 35 y 45 de antes. OJO: en la simulación de EE. UU. (dBZ reales) los cortes
-    # eran 35 y 45 de verdad: revisar con medición (plan 2, bloque 7).
-    "umbral_envolvente_dbz": 26.19,  # dónde termina la tormenta
-    "umbral_nucleo_dbz": 33.27,      # núcleo fuerte
+    # dBZ reales, los mismos de la simulación de EE. UU. (bloque 7, 01/12/2026).
+    "umbral_envolvente_dbz": 35.0,   # dónde termina la tormenta
+    "umbral_nucleo_dbz": 45.0,       # núcleo fuerte
     "pixeles_nucleo_min": 4,
     "area_min_km2": 20.0,
     "velocidad_max_kmh": 120.0,      # tope físico para unir una tormenta entre imágenes
@@ -280,7 +278,11 @@ def ambiente(viento: dict[str, Any]) -> tuple[tuple[float, float] | None, tuple[
 # verdad. El desvío de supercelda y la duración quedan calculados en el módulo pero no se
 # usan (el desvío casi no supera a la base; la duración llega cuando ya pasó lo severo).
 ARCO_PRODUCCION: dict[str, Any] = {
-    "umbral_envolvente_dbz": 29.73,   # 40 de la escala vieja (01/12/2026); en EE. UU. era 40 real
+    # Bloque 7 (01/12/2026): dBZ reales como en EE. UU. (envolvente 35, núcleo 45). Antes
+    # 30 y 33 reales (40 y 45 de la escala vieja): en noviembre daban 48 arcos en 4 días
+    # (3, 5, 12 y 13/11). Con 35/45 reales: 4, todos el 13/11 (alerta naranja, 70 mm en
+    # Punta Alta); con 40/45 reales, ninguno. Se usa 35 (también probado en EE. UU.).
+    "umbral_envolvente_dbz": 35.0,
     "arco_largo_min_km": 60.0,
     "arco_curvatura_min": 0.05,
     "velocidad_min_kmh": 30.0,

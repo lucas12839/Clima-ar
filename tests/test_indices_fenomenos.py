@@ -14,8 +14,13 @@ def V(x):
     return None if x is None else _V(float(x))
 
 
+class Real(float):
+    """dBZ ya en la escala corregida (cortes de granizo, ráfagas y tormenta del bloque 7)."""
+
+
 def _convertir(d):
-    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) else v) for k, v in d.items()}
+    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) and not isinstance(v, Real) else v)
+            for k, v in d.items()}
 
 
 def radar(**kw):
@@ -118,34 +123,50 @@ class SeveroTest(unittest.TestCase):
         self.assertEqual(r["calificacion"]["etiqueta"], "Severa (lluvia)")
 
     def test_granizo_por_intensidad(self):
-        for dbz, cat in ((48, "sin señal"), (52, "posible"), (57, "probable"), (62, "fuerte")):
+        for dbz, cat in ((Real(48), "sin señal"), (Real(52), "posible"), (Real(57), "probable"), (Real(62), "fuerte")):
             self.assertEqual(fen.evaluar(radar=radar(dbz_ciudad=dbz))["fenomenos"]["granizo"]["categoria"], cat, dbz)
         # Severo (>= 2 cm) necesita las dos pruebas aparte del radar: tope muy frío Y muchos rayos.
         rayos = {"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 3.5}
-        r = fen.evaluar(radar=radar(dbz_ciudad=62), rayos=rayos)
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(62)), rayos=rayos)
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "fuerte")
-        r = fen.evaluar(radar=radar(dbz_ciudad=62), satelite={"min_c_15km": -65.0})
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(62)), satelite={"min_c_15km": -65.0})
         self.assertEqual(r["fenomenos"]["granizo"]["grado"], 3)
-        r = fen.evaluar(radar=radar(dbz_ciudad=62), rayos=rayos, satelite={"min_c_15km": -65.0})
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(62)), rayos=rayos, satelite={"min_c_15km": -65.0})
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "posible severo")
         # 57 dBZ subido a "fuerte" por el satélite no llega a severo: falta el núcleo de 60.
-        r = fen.evaluar(radar=radar(dbz_ciudad=57), rayos=rayos, satelite={"min_c_15km": -65.0})
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(57)), rayos=rayos, satelite={"min_c_15km": -65.0})
         self.assertLess(r["fenomenos"]["granizo"]["grado"], 4)
 
     def test_isoterma_alta_baja_el_granizo(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=57), ambiente={"freezing_level_height": 4800})
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(57)), ambiente={"freezing_level_height": 4800})
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "posible")
 
     def test_salto_de_rayos(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=48),
-                        rayos={"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 0.8})
+        # Tormenta ya activa (1,5 rayos/min) que pasa a 4: salto, confirmado por el núcleo de 52 dBZ.
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)),
+                        rayos={"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 1.5})
         self.assertEqual(r["fenomenos"]["electrica"]["grado"], 4)
         self.assertTrue(r["fenomenos"]["electrica"]["salto"])
+
+    def test_tormenta_que_llega_no_es_salto(self):
+        # Bloque 7: pasar de 0 a 4 rayos/min a <= 30 km es una tormenta que entra, no un salto.
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)),
+                        rayos={"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 0.0})
+        self.assertEqual(r["fenomenos"]["electrica"]["grado"], 3)
+        self.assertFalse(r["fenomenos"]["electrica"]["salto"])
+
+    def test_salto_sin_segunda_fuente_queda_en_frecuente(self):
+        rayos = {"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 1.5}
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(42)), rayos=rayos, satelite={"min_c_15km": -50.0})
+        self.assertEqual(r["fenomenos"]["electrica"]["grado"], 3)
+        self.assertEqual(r["fenomenos"]["electrica"]["categoria"], "frecuente")
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(42)), rayos=rayos, satelite={"min_c_15km": -63.0})
+        self.assertEqual(r["fenomenos"]["electrica"]["grado"], 4)
 
 
 class LlegadaTest(unittest.TestCase):
     def test_informa_como_llega(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=25, dbz_llegada=56, eta_llegada_min=25))
+        r = fen.evaluar(radar=radar(dbz_ciudad=25, dbz_llegada=Real(56), eta_llegada_min=25))
         self.assertEqual(r["minutos_hasta_llegada"], 25)
         self.assertEqual(r["resumen_ahora"], "Lluvia débil")
         self.assertEqual(r["resumen_al_llegar"], "Lluvia fuerte (torrencial) con granizo probable")
@@ -215,7 +236,7 @@ if __name__ == "__main__":
 
 class SateliteTest(unittest.TestCase):
     def test_topes_muy_frios_suben_granizo(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=52), satelite={"min_c_15km": -64})
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)), satelite={"min_c_15km": -64})
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "probable")
 
     def test_topes_solos_no_crean_granizo(self):
@@ -258,12 +279,12 @@ class AmbienteTest(unittest.TestCase):
         self.assertTrue(r["ambiente"]["favorable_severas"])
 
     def test_tormenta_en_ambiente_favorable_da_rafagas_posibles(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=47), ambiente=self.AMB)
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(47)), ambiente=self.AMB)
         self.assertEqual(r["fenomenos"]["viento"]["grado"], 3)
         self.assertFalse(r["fenomenos"]["viento"]["confirmado"])
 
     def test_granizo_sube_con_ambiente(self):
-        r = fen.evaluar(radar=radar(dbz_ciudad=52), ambiente=self.AMB)
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)), ambiente=self.AMB)
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "probable")
 
 
@@ -315,16 +336,22 @@ class ConfiabilidadTest(unittest.TestCase):
 
     def test_llegada_confiable_si_cuenta(self):
         conf = {"casos": 31, "llego": 21, "se_desvio": 8, "se_deshizo": 2}
-        r = fen.evaluar(radar=radar(dbz_llegada=56, eta_llegada_min=10, confiabilidad_llegada=conf))
+        r = fen.evaluar(radar=radar(dbz_llegada=Real(56), eta_llegada_min=10, confiabilidad_llegada=conf))
         self.assertEqual(r["llegada"]["verbo"], "llega")
         self.assertEqual(r["fenomenos"]["granizo"]["cuando"], "al_llegar")
 
 
 class GranizoConfirmacionTests(unittest.TestCase):
-    """19/11 23:20: 56 dBZ, CAPE 0, tope -37 °C y casi sin rayos -> no "probable"."""
+    """Núcleo de 56 dBZ reales: "probable" solo si otra fuente lo confirma."""
 
-    RADAR = {"dbz_ciudad": V(10.0), "dbz_llegada": V(56.0), "eta_llegada_min": 8.4, "velocidad_kmh": 20.0,
+    RADAR = {"dbz_ciudad": V(10.0), "dbz_llegada": 56.0, "eta_llegada_min": 8.4, "velocidad_kmh": 20.0,
              "coherencia": 0.9}
+
+    def test_caso_19_11_ya_no_es_granizo(self):
+        # 19/11 23:20: "56 dBZ" de la escala vieja = 41 reales, CAPE 0, tope -37 °C: sin granizo.
+        r = fen.evaluar(radar={**self.RADAR, "dbz_llegada": V(56.0)}, ambiente={"cape": 0.0},
+                        satelite={"min_c_15km": -37.0})
+        self.assertEqual(r["al_llegar"]["granizo"]["grado"], 0)
 
     def test_solo_radar_baja_un_grado(self):
         r = fen.evaluar(radar=self.RADAR, rayos={"tasa_30km_por_min": 0.1, "tasa_30km_previa_por_min": 0.1,

@@ -11,10 +11,12 @@ El 0 no es un nivel: quiere decir que el fenómeno no está.
   viento     ráfaga 1 débil 30-49 · 2 moderado 50-69 · 3 fuerte 70-89 · 4 severo >= 90 km/h
              (sostenido >= 45 km/h: fuerte). 3 = alerta amarilla del SMN; 4 = estándar
              internacional de tormenta severa.
-  granizo    1 posible (>= 50 dBZ) · 2 probable (>= 55, el blanco) · 3 fuerte (>= 60 con
+  granizo    1 posible (>= 50 dBZ) · 2 probable (>= 55) · 3 fuerte (>= 60 con
              tope frío o rayos) · 4 severo (>= 60, tope muy frío Y muchos rayos: >= 2 cm)
+             (dBZ reales, escala corregida el 01/12/2026; bloque 7 del plan 2)
   electrica  1 aislada · 2 moderada (0,5-2 rayos/min) · 3 frecuente (>= 2/min) · 4 severa
-             (aumento brusco de rayos)
+             (salto de rayos de una tormenta que ya estaba activa, confirmado por un
+             núcleo de granizo o un tope muy frío)
 
 La calificación general es el nivel más alto y dice de qué fenómeno se trata. El resumen
 informa la combinación real ("Viento fuerte, sin lluvia").
@@ -69,18 +71,35 @@ VIENTO_MODERADO_KMH = 50.0
 VIENTO_FUERTE_KMH = 70.0
 VIENTO_SEVERO_KMH = 90.0
 VIENTO_MEDIO_FUERTE_KMH = 45.0   # viento medio (no ráfaga) que ya es fuerte
-LINEA_DBZ = 33.27                 # núcleo fuerte (ambiente favorable a ráfagas)
+# Bloque 7 (01/12/2026): cortes en dBZ reales. Con la escala vieja eran 45 / 50 / 55 / 60
+# y quedaron convertidos a 33 / 37 / 40 / 44 reales (los mismos píxeles), que es lluvia
+# común: del 20/11 al 01/12 había "granizo posible" en el 63 % de las imágenes con una
+# tormenta sobre una localidad y "probable" en el 44 %. Con 50 / 55 / 60 reales (los
+# valores usuales de la bibliografía): 5 % y 0 %. Control: Punta Alta 13/11 (granizo
+# chico confirmado) llegó a 56,7 dBZ reales: "probable".
+LINEA_DBZ = 45.0                  # núcleo fuerte (ambiente favorable a ráfagas)
 
-GRANIZO_POSIBLE_DBZ = 36.81
-GRANIZO_PROBABLE_DBZ = 40.35
-GRANIZO_SEVERO_DBZ = 43.89
+GRANIZO_POSIBLE_DBZ = 50.0
+GRANIZO_PROBABLE_DBZ = 55.0
+GRANIZO_SEVERO_DBZ = 60.0
 ISOTERMA_CERO_ALTA_M = 4500.0    # granizo chico se derrite antes de llegar
 
 RAYOS_CERCA_KM = 30.0
 RAYOS_MODERADOS_MIN = 0.5        # rayos por minuto a <= 30 km
 RAYOS_FRECUENTES_MIN = 2.0
-RAYOS_SALTO_FACTOR = 3.0         # aumento brusco frente a los 10 min previos
-RAYOS_SALTO_MIN = 1.0            # ...con al menos 1 rayo por minuto
+# Salto de rayos (bloque 7, 01/12/2026). Antes bastaba pasar de 0 a 1 rayo por minuto a
+# <= 30 km: toda tormenta que ENTRABA en los 30 km daba "actividad eléctrica severa"
+# (llegada, no salto). Ahora, como el algoritmo de salto de rayos (Schultz y otros, 2009):
+# la tormenta ya tenía que estar activa (>= 1 rayo/min en los 10 min previos), duplicar
+# la tasa y llegar a >= 3 por minuto. Y "severa" necesita una segunda fuente: núcleo de
+# granizo (>= 50 dBZ reales) o tope muy frío (<= -60 °C); sin ella queda en "frecuente".
+# Medido del 20/11 al 01/12 (7 localidades, rayos por tormenta guardados del GOES-19):
+# antes 48 veces "severa" (10 % de las imágenes con rayos, 7 días), ahora 13 (2,8 %, 4
+# días); una de ellas, Bahía Blanca el 30/11 a las 21:10, 50 min antes de la ráfaga de
+# 82 km/h medida en Bahía Centro.
+RAYOS_SALTO_FACTOR = 2.0         # la tasa se duplica frente a los 10 min previos
+RAYOS_SALTO_MIN = 3.0            # ...hasta al menos 3 rayos por minuto
+RAYOS_SALTO_PREVIA_MIN = 1.0     # ...en una tormenta que ya tenía >= 1 rayo por minuto
 
 LLEGADA_MAX_MIN = 60.0
 
@@ -491,7 +510,8 @@ def electrica(rayos: dict[str, Any]) -> dict[str, Any]:
     salto = (
         tasa >= RAYOS_SALTO_MIN
         and tasa_previa is not None
-        and tasa >= RAYOS_SALTO_FACTOR * max(tasa_previa, 0.2)
+        and tasa_previa >= RAYOS_SALTO_PREVIA_MIN
+        and tasa >= RAYOS_SALTO_FACTOR * tasa_previa
     )
     if salto:
         grado = 4
@@ -499,6 +519,25 @@ def electrica(rayos: dict[str, Any]) -> dict[str, Any]:
                        "la tormenta se intensifica, puede traer granizo o ráfagas")
     return _evaluacion("electrica", grado, "goes19", razones, True,
                        {"tasa_por_min": round(tasa, 2), "salto": bool(salto)})
+
+
+def confirmar_electrica(ev: dict[str, Any], dbz_nucleo: float | None, sat: dict[str, Any] | None) -> dict[str, Any]:
+    """"Severa" por salto de rayos necesita una segunda fuente (bloque 7): núcleo de
+    granizo en el radar (>= 50 dBZ reales) o tope muy frío en el satélite (<= -60 °C).
+    Sin ninguna de las dos, queda en "frecuente"."""
+    if ev.get("grado") != 4:
+        return ev
+    dbz = numero(dbz_nucleo)
+    tope = numero((sat or {}).get("min_c_15km"))
+    if tope is None:
+        tope = numero((sat or {}).get("p10_c_30km"))
+    if dbz is not None and dbz >= GRANIZO_POSIBLE_DBZ:
+        return dict(ev, razones=list(ev["razones"]) + [f"núcleo de {dbz:.0f} dBZ en el radar"])
+    if tope is not None and tope <= TOPE_MUY_FRIO_C:
+        return dict(ev, razones=list(ev["razones"]) + [f"topes de nube muy fríos ({tope:.0f} °C, GOES-19)"])
+    extra = {k: v for k, v in ev.items() if k in ("tasa_por_min", "salto")}
+    return _evaluacion("electrica", 3, ev["fuente"], list(ev["razones"]) + [
+        "sin núcleo de granizo ni tope muy frío que lo confirme: queda en frecuente"], True, extra)
 
 
 # --------------------------------------------------------------------------
@@ -663,7 +702,9 @@ def evaluar(
         pron = numero((mod_viento or {}).get("rafaga_kmh"))
         ahora["viento"] = dict(est_viento, razones=list(est_viento["razones"]) + (
             [f"el modelo europeo pronostica ráfagas de {pron:.0f} km/h, todavía no medidas"] if pron else []))
-    ahora["electrica"] = ev_rayos
+    ahora["electrica"] = confirmar_electrica(
+        ev_rayos, max(numero(radar.get("dbz_pico")) or -99, numero(radar.get("dbz_ciudad")) or -99)
+        if hay_radar else None, sat)
 
     # ---------------- Al llegar (<= 60 min) ----------------
     al_llegar: dict[str, dict[str, Any]] | None = None
@@ -680,7 +721,7 @@ def evaluar(
         opciones = [o for o in (ev_vl, mod_viento) if o is not None]
         al_llegar["viento"] = ajustar_por_ambiente(
             "viento", _mejor(*opciones) if opciones else dict(nada["viento"]), amb_sev, dbz_l)
-        al_llegar["electrica"] = ev_rayos
+        al_llegar["electrica"] = confirmar_electrica(ev_rayos, dbz_l, sat)
         for ev in al_llegar.values():
             ev["minutos"] = round(eta, 1)
     llegada = descripcion_llegada(radar.get("confiabilidad_llegada")) if al_llegar else None
