@@ -3233,6 +3233,37 @@ def nucleos_desde_imagen(
     ]
 
 
+def nucleos_del_procesador(radar_dt, path=None):
+    """Núcleos que ya detectó el procesador para ESTA imagen, o None.
+
+    01/12/2026: el seguimiento volvía a detectar los núcleos por su cuenta y,
+    con mucha actividad, a veces le daban 1 o 2 menos que al procesador (la
+    máscara y el control con el satélite no se calculaban igual en los dos
+    pasos). La validación Radar → Tracking cortaba el ciclo y la página se
+    quedaba con el radar de una hora antes. Ahora, para la imagen actual, se
+    usan los mismos núcleos; solo se vuelve a detectar si el resultado del
+    procesador no es de esta imagen."""
+    path = BASE / "resultado_procesamiento.json" if path is None else Path(path)
+    try:
+        datos = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict):
+        return None
+    ts = parse_iso(datos.get("radar_timestamp"))
+    nucleos = datos.get("nucleos")
+    if ts is None or radar_dt is None or ts != radar_dt or not isinstance(nucleos, list):
+        return None
+    salida = []
+    for indice, nucleo in enumerate(nucleos):
+        if not isinstance(nucleo, dict) or nucleo.get("estado") == "ECO_ESTATICO":
+            continue
+        item = dict(nucleo)
+        item["indice"] = indice
+        salida.append(normalizar_nucleo(item, indice))
+    return salida
+
+
 def procesar():
 
     timestamp_path = (
@@ -3367,14 +3398,16 @@ def procesar():
         and isinstance(estado_previo.get("tracks"), list)
     ):
 
-        nucleos = nucleos_desde_imagen(
-            actual_path,
-            mascara,
-            detectar_nucleos_desde_procesador,
-            analizar_mascara_desde_procesador,
-            calcular_confianza_desde_procesador,
-            aplicar_mascara_desde_procesador,
-        )
+        nucleos = nucleos_del_procesador(radar_dt)
+        if nucleos is None:
+            nucleos = nucleos_desde_imagen(
+                actual_path,
+                mascara,
+                detectar_nucleos_desde_procesador,
+                analizar_mascara_desde_procesador,
+                calcular_confianza_desde_procesador,
+                aplicar_mascara_desde_procesador,
+            )
 
         estado = estado_previo
 
@@ -3429,14 +3462,20 @@ def procesar():
                 frame_dt
             )
 
-            nucleos = nucleos_desde_imagen(
-                frame_path,
-                mascara,
-                detectar_nucleos_desde_procesador,
-                analizar_mascara_desde_procesador,
-                calcular_confianza_desde_procesador,
-                aplicar_mascara_desde_procesador,
+            nucleos = (
+                nucleos_del_procesador(radar_dt)
+                if frame_dt == radar_dt
+                else None
             )
+            if nucleos is None:
+                nucleos = nucleos_desde_imagen(
+                    frame_path,
+                    mascara,
+                    detectar_nucleos_desde_procesador,
+                    analizar_mascara_desde_procesador,
+                    calcular_confianza_desde_procesador,
+                    aplicar_mascara_desde_procesador,
+                )
 
             resultado = (
                 procesar_frame_secuencia(

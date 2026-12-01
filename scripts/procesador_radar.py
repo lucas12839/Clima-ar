@@ -648,8 +648,12 @@ def guardar_descartados(descartar, ruta_actual=None, path=None, con_satelite=Tru
     }, separators=(",", ":")), encoding="utf-8")
 
 
-def leer_descartados(clave, path=None, forma=(512, 512)):
-    """Máscara de lo descartado en la imagen `clave` (AAAAMMDDhhmmss) o None."""
+def leer_descartados(clave, path=None, forma=(512, 512), con_fija=True):
+    """Máscara de lo descartado en la imagen `clave` (AAAAMMDDhhmmss) o None.
+
+    `con_fija=False`: exactamente lo que sacó el procesador (lo usa el
+    seguimiento para detectar los mismos núcleos); sin la máscara fija que se
+    suma para el mapa cuando esa imagen no tuvo satélite."""
     import base64
     import zlib
 
@@ -662,7 +666,7 @@ def leer_descartados(clave, path=None, forma=(512, 512)):
         bits = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(texto)), dtype=np.uint8))
         n = forma[0] * forma[1]
         mascara = bits[:n].reshape(forma).astype(bool)
-        if clave in (datos.get("sin_satelite") or []):
+        if con_fija and clave in (datos.get("sin_satelite") or []):
             fija = cargar_mascara_clutter(forma)
             if fija is not None:
                 mascara = mascara | fija
@@ -1121,6 +1125,11 @@ def main():
         "dbz_por_nucleo": matriz_dbz is not None,
         "control_ecos": control_eco,
         "nucleos_dudosos": sum(1 for n in nucleos if n.get("eco_dudoso")),
+        # 01/12/2026: el seguimiento usa estos mismos núcleos para esta imagen
+        # (antes los volvía a detectar y a veces le daban 1 o 2 menos: la
+        # validación Radar → Tracking cortaba el ciclo y el radar de la página
+        # quedaba una hora atrasado en plena tormenta).
+        "radar_timestamp": referencia.isoformat() if referencia else None,
     }
 
     SALIDA.parent.mkdir(parents=True, exist_ok=True)
