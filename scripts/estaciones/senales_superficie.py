@@ -575,8 +575,15 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
     # = 1,76). Más que eso, a 30 km o menos del aeropuerto y con viento de verdad, no se usa.
     ref = next((o for o in estaciones if o["nombre"] == REF_RAFAGA and o.get("viento_kmh") is not None
                 and frescura.es_fresca(o.get("utc"), o.get("red") or "smn", ahora)), None)
+    oficial = rafaga_oficial(ahora)
+    if ref is not None and oficial and ref.get("rafaga_kmh") is None:
+        ref["rafaga_kmh"] = oficial["valor"]          # la ráfaga del METAR del aeropuerto
     if ref is not None and ref["viento_kmh"] >= RAFAGA_REF_MIN_KMH and ref.get("lat") is not None:
         tope = RAFAGA_FACTOR_MAX * ref["viento_kmh"]
+        if oficial:
+            # Con ráfaga oficial medida, también vale hasta 1,3 veces esa ráfaga (otro lugar
+            # de la llanura puede tener algo más, no el doble).
+            tope = max(tope, RAFAGA_SOBRE_OFICIAL_MAX * oficial["valor"])
         for e in estaciones:
             if (e is ref or e.get("rafaga_kmh") is None or e.get("lat") is None
                     or distancia_km(e["lat"], e["lon"], ref["lat"], ref["lon"]) > RAFAGA_REF_KM):
@@ -608,6 +615,19 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
                 e["salto_presion_30min_hpa"] = None
                 e["frente_de_rafagas"] = False
     return anotados
+
+
+SAZB = BASE / "data/sazb/status.json"
+RAFAGA_SOBRE_OFICIAL_MAX = 1.3
+
+
+def rafaga_oficial(ahora: datetime) -> dict | None:
+    """Ráfaga del METAR del aeropuerto (SMN), si el parte es reciente (75 min)."""
+    d = leer(SAZB) if SAZB.exists() else {}
+    if not isinstance(d, dict) or not frescura.es_fresca(d.get("obsTime_utc"), "sazb", ahora):
+        return None
+    kt = numero(d.get("rafaga_kt"))
+    return {"valor": round(kt * 1.852), "utc": d.get("obsTime_utc")} if kt else None
 
 
 def val_campos() -> tuple[str, ...]:
@@ -736,6 +756,8 @@ def main(ahora: datetime | None = None) -> int:
         "viento_trabado": sorted(e["nombre"] for e in estaciones
                                  if "anemómetro" in (e.get("descartes") or {}).get("viento_kmh", "")),
         "estaciones": estaciones,
+        # Ráfaga oficial del aeropuerto (METAR), si hubo en el último parte.
+        "rafaga_oficial": rafaga_oficial(ahora),
     }
     escribir(SALIDA, salida)
     print(json.dumps({"frescas": len(estaciones), "descartados": len(anotados),

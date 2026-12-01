@@ -222,6 +222,9 @@ def validar_observacion(data):
         "temperatura_c": obs.get("temp"),
         "punto_rocio_c": obs.get("dewp"),
         "viento_kt": obs.get("wspd"),
+        # Ráfaga oficial (01/12/2026): el METAR la informa cuando supera al viento medio
+        # en 10 nudos o más. Sin ráfaga en el parte = no hubo ráfagas de ese tamaño.
+        "rafaga_kt": rafaga_metar(obs.get("wgst"), obs.get("rawOb")),
         "direccion_viento": obs.get("wdir"),
         "presion_hpa": obs.get("altim"),
         "visibilidad_millas": obs.get("visib"),
@@ -359,12 +362,26 @@ def observacion_desde_cache(contenido):
         "temperatura_c": temp_c,
         "punto_rocio_c": dewp_c,
         "viento_kt": wspd,
+        "rafaga_kt": rafaga_metar(row.get("gust"), row.get("metar")),
         "direccion_viento": wdir,
         "presion_hpa": altim_hpa,
         "visibilidad_millas": visib,
         "actualizado_utc": ahora.isoformat(),
         "ultimo_error": None,
     }
+
+
+def rafaga_metar(valor, crudo=None):
+    """Ráfaga del METAR en nudos: el campo propio o, si falta, el texto (ej. 20022G38KT)."""
+    import re
+    try:
+        v = float(valor)
+        if v > 0:
+            return v
+    except (TypeError, ValueError):
+        pass
+    m = re.search(r"\b(?:\d{3}|VRB)\d{2,3}G(\d{2,3})KT\b", str(crudo or ""))
+    return float(m.group(1)) if m else None
 
 
 def obtener_directo():
