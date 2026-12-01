@@ -42,10 +42,27 @@ HORIZONTES_VERIFICADOS = (10, 20, 30)
 MAX_REGISTROS = 600
 HORIZONTES_MIN = (5, 10, 20, 30, 60)
 PASO_MIN = 2.5
-# Incertidumbre del lugar (km) según el plazo: mediana del error medida con
-# herramientas/comparar_trayectorias.py (8 días de tormentas, ~3000 casos por
-# plazo, 20/11/2026). 5 y 60 min no se midieron: se estiman de los demás.
-INCERTIDUMBRE_KM = {5: 2.5, 10: 4.5, 20: 9.5, 30: 14.8, 60: 30.0}
+# Incertidumbre del lugar (km) según el plazo y el tamaño de la tormenta:
+# mediana del error medida con herramientas/medir_error_movimiento.py (9 días
+# de noviembre, 6.142 a 8.525 casos por plazo, 01/12/2026; plan 2, bloque 5).
+# La edad de la tormenta casi no cambia el error, el tamaño sí: las medianas
+# (60 a 250 píxeles) se mueven más parejo; en las grandes el centro salta
+# cuando cambian de forma. 5 y 60 min no se midieron: mitad de 10 y doble de 30.
+INCERTIDUMBRE_KM = {5: 2.4, 10: 4.7, 20: 8.9, 30: 12.2, 60: 24.4}
+INCERTIDUMBRE_KM_POR_TAMANO = {
+    "chica": {5: 2.6, 10: 5.1, 20: 10.1, 30: 13.4, 60: 26.8},
+    "mediana": {5: 1.9, 10: 3.7, 20: 7.2, 30: 10.9, 60: 21.8},
+    "grande": {5: 3.0, 10: 6.0, 20: 9.8, 30: 13.0, 60: 26.0},
+}
+
+
+def tamano_tormenta(pixeles: Any) -> str:
+    """Mismo corte que la medición: chica < 60 píxeles (~50 km²), grande > 250."""
+    try:
+        px = float(pixeles)
+    except (TypeError, ValueError):
+        return ""
+    return "chica" if px < 60 else "mediana" if px <= 250 else "grande"
 
 
 def parse_utc(texto: Any) -> datetime | None:
@@ -121,6 +138,7 @@ def trayectoria(u: np.ndarray, v: np.ndarray, km_px: float, track: dict, radar_d
     vel_kmh = math.hypot(ux, vy) * km_px * 60.0
     rumbo = (math.degrees(math.atan2(ux, -vy)) + 360.0) % 360.0
     horizontes = []
+    incertidumbre = INCERTIDUMBRE_KM_POR_TAMANO.get(tamano_tormenta(track.get("pixeles")), INCERTIDUMBRE_KM)
     x, y, t_prev = x0, y0, 0.0
     for h in HORIZONTES_MIN:
         x, y = avanzar_tramos(prep, u, v, x, y, radio_px, t_prev, h)
@@ -129,8 +147,8 @@ def trayectoria(u: np.ndarray, v: np.ndarray, km_px: float, track: dict, radar_d
             "minutos": h,
             "timestamp_utc": iso(radar_dt + timedelta(minutes=h)),
             "x": round(x, 2), "y": round(y, 2),
-            "incertidumbre_km": INCERTIDUMBRE_KM.get(h),
-            "incertidumbre_pixeles": round(INCERTIDUMBRE_KM.get(h, 0.0) / km_px, 2),
+            "incertidumbre_km": incertidumbre.get(h),
+            "incertidumbre_pixeles": round(incertidumbre.get(h, 0.0) / km_px, 2),
         })
     return {
         "track_id": track.get("track_id"),
