@@ -170,11 +170,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 23/11/2026: las 5 del SMN quedaron desactivadas (llegan con horas o días de
-          # atraso); su colector ya no corre. Se vuelve a activar si el SMN publica a tiempo.
           python scripts/estaciones/colector_bcp.py
 
           test -s data/ia/estaciones/observaciones/bcp_actual.json
+
+      - name: Capturar Bahía Blanca Aero (SMN)
+        run: |
+          # Bloque 1 del plan 2 (01/12/2026): el SMN volvió a publicar a tiempo
+          # (~13 min). Nunca corta el ciclo: si el SMN no responde o se atrasa,
+          # la estación queda vencida y el control de salud avisa la fuente caída.
+          timeout 90 python scripts/estaciones/colector_smn_synop.py \
+            || echo "::warning::No se pudo consultar el SMN en este ciclo."
 
       - name: Validar frescura y publicar estado de las estaciones
         run: |

@@ -17,12 +17,15 @@ COLLECTION_URL = (
     "https://w2b.smn.gov.ar/oapi/collections/"
     "urn%3Awmo%3Amd%3Aar-smn%3Aslt0ci/items"
 )
+# Bloque 1 del plan 2 (01/12/2026). El 23/11 el servidor del SMN publicaba con
+# 4-7 h de atraso y se apagó todo el colector. Medido el 01/12 a las 00:12 (hora
+# de Argentina): Bahía Blanca Aero llega con 13 min (parte de cada hora). Las otras
+# 4 no sirven para vigilar en vivo:
+#   - Coronel Suárez y Tres Arroyos publican cada 3 h (dato de hasta 3,5 h);
+#   - Pigüé Aero no publica desde el 19/11 y Río Colorado desde el 14/11.
+# Si el SMN vuelve a atrasarse, el control de salud lo avisa (fuente caída).
 STATIONS = {
     "0-20000-0-87750": "BAHIA BLANCA AERO",
-    "0-20000-0-87679": "PIGUE AERO",
-    "0-20000-0-87637": "CORONEL SUAREZ AERO",
-    "0-20000-0-87736": "RIO COLORADO",
-    "0-20000-0-87688": "TRES ARROYOS",
 }
 try:
     from . import frescura

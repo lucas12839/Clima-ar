@@ -132,6 +132,15 @@ def _smn_valor(variables: dict, nombre: str) -> float | None:
     return numero(lista[0].get("value")) if lista and isinstance(lista[0], dict) else None
 
 
+def humedad_desde_rocio(temp: float | None, rocio: float | None) -> float | None:
+    """Humedad relativa (%) con la fórmula de Magnus (error < 0,5 % entre -40 y 50 °C)."""
+    if temp is None or rocio is None or rocio > temp + 0.5:
+        return None
+    a, b = 17.625, 243.04
+    hr = 100.0 * math.exp(a * rocio / (b + rocio) - a * temp / (b + temp))
+    return round(min(100.0, hr), 1)
+
+
 def observaciones_frescas(ahora: datetime | None = None) -> list[dict[str, Any]]:
     """Normaliza BCP, SMN y CWOP a {nombre, red, utc, temp, lluvia_dia, viento, rafaga, presion}.
 
@@ -160,15 +169,23 @@ def observaciones_frescas(ahora: datetime | None = None) -> list[dict[str, Any]]
         v = s.get("variables") or {}
         viento = _smn_valor(v, "wind_speed")
         rafaga = _smn_valor(v, "maximum_wind_gust_speed") or _smn_valor(v, "wind_gust")
+        temp = _smn_valor(v, "air_temperature")
+        humedad = _smn_valor(v, "relative_humidity")
+        if humedad is None:
+            # 01/12/2026: el parte del SMN trae el punto de rocío, no la humedad.
+            humedad = humedad_desde_rocio(temp, _smn_valor(v, "dewpoint_temperature"))
+        direccion = _smn_valor(v, "wind_from_direction")
+        if direccion is None:
+            direccion = _smn_valor(v, "wind_direction")  # nombre que usa el SMN
         obs.append({
             "nombre": s.get("nombre"), "red": "smn", "utc": s.get("observation_time"),
-            "temp": _smn_valor(v, "air_temperature"),
+            "temp": temp,
             "lluvia_dia": None,
             "viento": viento * 3.6 if viento is not None else None,
             "rafaga": rafaga * 3.6 if rafaga is not None else None,
             "presion": _smn_valor(v, "non_coordinate_pressure"),
-            "humedad": _smn_valor(v, "relative_humidity"),
-            "dir": _smn_valor(v, "wind_from_direction"),
+            "humedad": humedad,
+            "dir": direccion,
         })
     # Red CWOP (estaciones ciudadanas validadas, config/estaciones_cwop.json).
     for s in leer(CWOP).get("stations", []):

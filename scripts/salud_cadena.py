@@ -15,7 +15,14 @@ vuelvan a quedar escondidas:
 - numeración de tormentas: nunca debe volver atrás;
 - predicción por tormenta: un error típico enorme a 10 min indica que se
   comparan tormentas distintas;
-- tamaño de los archivos que se guardan en cada ciclo.
+- tamaño de los archivos que se guardan en cada ciclo;
+- cada fuente por separado (bloque 1 del plan 2, 01/12/2026): cada estación
+  activa, el radar, el satélite, los rayos, el aeropuerto y el modelo europeo.
+  Se guarda la última vez que cada una sirvió: si una lleva más de 40 min sin
+  servir, se avisa (la vigilancia lo manda al celular cuando sigue 20 min más,
+  o sea a la hora). Un dato raro en un solo ciclo no dispara nada. También se
+  mide qué parte del día sirvió cada fuente y cuántas imágenes de radar llegaron
+  en la última hora.
 
 Escribe data/ia/salud_cadena.json y avisa cada problema en Actions
 (::warning::). En paralelo: nunca corta el ciclo ni cambia lo que se ve.
@@ -37,7 +44,7 @@ from estaciones import frescura  # noqa: E402
 
 DATA = BASE / "data"
 SALIDA = DATA / "ia" / "salud_cadena.json"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 KM_POR_PX = 240.0 / 255.5
 LIMITE_CWOP_MIN = 30.0         # transmite cada 10 min; la vuelta del reloj dura ~10-12
@@ -48,6 +55,16 @@ ERROR_5B_MEDIDO_10MIN_KM = 4.5  # herramientas/comparar_trayectorias.py (20/11/2
 LIMITE_ERROR_5B_10MIN_KM = 9.0  # el doble de lo medido: algo se rompió
 MIN_MUESTRAS_ERROR = 20
 LIMITE_ARCHIVO_KB = 800.0
+# Fuentes (bloque 1 del plan 2) -------------------------------------------------
+FUENTE_CAIDA_MIN = 40.0         # + 20 min de la vigilancia = aviso al celular a la hora
+LIMITE_SATELITE_MIN = 30.0      # GOES-19 barre cada 10 min
+LIMITE_RAYOS_MIN = 30.0
+LIMITE_MODELO_MIN = 90.0        # se baja cada 30 min
+DISPONIBILIDAD_HORAS = 24       # ventana para medir qué parte del día sirvió cada fuente
+INTERMITENTE_PCT = 50.0         # menos que esto en 24 h: intermitente (se informa, no se alerta)
+INTERMITENTE_MIN_HORAS = 6      # con menos horas medidas no se juzga
+RADAR_ESPERADAS_HORA = 6        # SINARAME publica cada 10 min
+RADAR_MINIMO_HORA = 3           # 3 o menos imágenes en la última hora: alerta
 ARCHIVOS_CICLO = (
     "ia/resultado_final.json",
     "ia/inteligencia_tormenta.json",
@@ -100,6 +117,122 @@ def _dato(d: Any, ruta: tuple[str, ...]) -> Any:
     return d
 
 
+def _ultima_linea_jsonl(path: Path, n: int = 40) -> list[dict]:
+    try:
+        lineas = path.read_text(encoding="utf-8").strip().splitlines()[-n:]
+    except OSError:
+        return []
+    salida = []
+    for linea in lineas:
+        try:
+            salida.append(json.loads(linea))
+        except ValueError:
+            continue
+    return salida
+
+
+def estado_fuentes(ahora: datetime) -> dict[str, dict[str, Any]]:
+    """Cada fuente: si sirve ahora y la hora de su último dato.
+
+    {nombre: {"tipo", "sirve": bool, "dato_utc": iso | None, "limite_min": float}}
+    """
+    fuentes: dict[str, dict[str, Any]] = {}
+
+    def poner(nombre, tipo, dato_utc, limite):
+        edad = frescura.edad_min(dato_utc, ahora) if dato_utc else None
+        fuentes[nombre] = {"tipo": tipo, "dato_utc": dato_utc, "limite_min": limite,
+                           "sirve": edad is not None and 0.0 <= edad <= limite}
+
+    red = leer(DATA / "ia/estaciones/red_observaciones_estado.json") or {}
+    for e in red.get("stations") or []:
+        if e.get("state") == "inactiva" or not e.get("name"):
+            continue
+        red_e = e.get("network")
+        fuentes[e["name"]] = {"tipo": f"estacion_{red_e}", "dato_utc": e.get("observation_time"),
+                              "limite_min": frescura.limite_min(red_e), "sirve": e.get("valid") is True}
+    cwop = leer(DATA / "ia/estaciones/observaciones/cwop_actual.json") or {}
+    for e in cwop.get("stations") or []:
+        if e.get("nombre"):
+            poner(e["nombre"], "estacion_cwop", e.get("observation_time"), frescura.limite_min("cwop"))
+
+    ts = DATA / "radar/radar_timestamp.txt"
+    poner("Radar SINARAME", "radar", ts.read_text(encoding="utf-8").strip() if ts.exists() else None,
+          LIMITE_RADAR_MIN)
+
+    goes = leer(DATA / "goes19/goes19_state.json") or {}
+    c13 = _dato(goes, ("sincronizacion", "productos", "abi_c13", "hora_satelite_utc"))
+    poner("Satélite GOES-19 (nubes)", "satelite", c13, LIMITE_SATELITE_MIN)
+    rayos = leer(DATA / "goes19/rayos_mapa.json") or {}
+    glm_ok = _dato(goes, ("glm", "status")) in (None, "ok")
+    poner("Rayos GOES-19", "rayos", rayos.get("actualizado_utc") if glm_ok else None, LIMITE_RAYOS_MIN)
+
+    sazb = leer(DATA / "sazb/status.json") or {}
+    poner("Aeropuerto (SAZB)", "aeropuerto", sazb.get("obsTime_utc"), frescura.limite_min("sazb"))
+    amb = leer(DATA / "meteorologia/ambiente_futuro.json") or {}
+    poner("Modelo europeo", "modelo", amb.get("actualizado_utc"), LIMITE_MODELO_MIN)
+    return fuentes
+
+
+def seguir_fuentes(ahora: datetime, actuales: dict[str, dict[str, Any]],
+                   previas: dict[str, dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
+    """Guarda desde cuándo no sirve cada fuente y qué parte del día sirvió.
+
+    Se toma la última vez que la fuente SIRVIÓ (no la edad de un solo ciclo):
+    así un dato raro en un ciclo (p. ej. una página que devuelve una fecha de
+    2015) no hace saltar una alerta, y una fuente caída se cuenta de verdad.
+    """
+    previas = previas or {}
+    hora = ahora.strftime("%Y-%m-%dT%H")
+    limite_hora = (ahora.replace(minute=0, second=0, microsecond=0)).timestamp() - DISPONIBILIDAD_HORAS * 3600
+    salida: dict[str, dict[str, Any]] = {}
+    for nombre, f in actuales.items():
+        prev = previas.get(nombre) or {}
+        ultimo_ok = prev.get("ultimo_ok_utc")
+        if f["sirve"]:
+            ultimo_ok = ahora.isoformat()
+        # Primera vez que se la mira y no sirve: se empieza a contar desde ahora
+        # (la fecha que trae puede ser un error de la página, como la de 2015).
+        sin_servir_desde = prev.get("sin_servir_desde_utc") or ultimo_ok
+        if f["sirve"]:
+            sin_servir_desde = None
+        elif sin_servir_desde is None:
+            sin_servir_desde = ahora.isoformat()
+        caida = None
+        if not f["sirve"]:
+            ref = frescura.parse_utc(sin_servir_desde)
+            caida = round((ahora - ref).total_seconds() / 60.0, 1) if ref else 0.0
+        # Disponibilidad por hora: [hora, ciclos que sirvió, ciclos medidos].
+        horas = [h for h in (prev.get("por_hora") or [])
+                 if isinstance(h, list) and len(h) == 3
+                 and (frescura.parse_utc(h[0] + ":00:00+00:00") or ahora).timestamp() > limite_hora]
+        if horas and horas[-1][0] == hora:
+            horas[-1] = [hora, horas[-1][1] + int(f["sirve"]), horas[-1][2] + 1]
+        else:
+            horas.append([hora, int(f["sirve"]), 1])
+        ok = sum(h[1] for h in horas)
+        total = sum(h[2] for h in horas)
+        salida[nombre] = {
+            "tipo": f["tipo"],
+            "sirve": f["sirve"],
+            "dato_utc": f.get("dato_utc"),
+            "ultimo_ok_utc": ultimo_ok,
+            "sin_servir_desde_utc": sin_servir_desde,
+            "caida_min": caida,
+            "disponible_24h_pct": round(100.0 * ok / total, 1) if total else None,
+            "horas_medidas": len(horas),
+            "por_hora": horas,
+        }
+    return salida
+
+
+def _horas(minutos: float | None) -> str:
+    if minutos is None:
+        return "sin datos"
+    if minutos < 60:
+        return f"{minutos:.0f} min"
+    return f"{minutos / 60.0:.1f} h".replace(".", ",")
+
+
 def revisar(ahora: datetime | None = None, latido: str | None = None,
             previo: dict | None = None, info_detector: dict | None = None) -> dict[str, Any]:
     ahora = ahora or datetime.now(timezone.utc)
@@ -126,9 +259,42 @@ def revisar(ahora: datetime | None = None, latido: str | None = None,
             alertas.append("Ninguna estación del SMN entra: la fuente del SMN no devuelve datos.")
     if (red.get("bcp") or {}).get("total") and not (red.get("bcp") or {}).get("valid"):
         alertas.append("Ninguna estación BCP entra.")
-    if datos["estaciones"]["sin_datos_24h"]:
-        alertas.append("Estaciones sin datos hace más de un día: "
-                       + ", ".join(datos["estaciones"]["sin_datos_24h"]) + ".")
+    # Cada fuente por separado (bloque 1 del plan 2) ------------------------------
+    # Reemplaza el aviso de "sin datos hace un día", que se calculaba con un solo
+    # ciclo: el 01/12 una página de la BCP devolvió fechas de 2015 una sola vez y
+    # Cura Malal y Arroyo Pantanoso salieron como caídas sin estarlo.
+    fuentes = seguir_fuentes(ahora, estado_fuentes(ahora), (previo or {}).get("fuentes"))
+    datos["fuentes"] = fuentes
+    intermitentes = sorted(
+        n for n, f in fuentes.items()
+        if f["tipo"].startswith("estacion") and f["horas_medidas"] >= INTERMITENTE_MIN_HORAS
+        and f["disponible_24h_pct"] is not None and f["disponible_24h_pct"] < INTERMITENTE_PCT)
+    datos["estaciones_intermitentes"] = intermitentes
+    caidas = sorted(((n, f) for n, f in fuentes.items()
+                     if not f["sirve"] and n not in intermitentes
+                     and f["caida_min"] is not None and f["caida_min"] > FUENTE_CAIDA_MIN),
+                    key=lambda x: -(x[1]["caida_min"] or 1e9))
+    if caidas:
+        alertas.append("Fuentes que no sirven hace más de 40 min: " + ", ".join(
+            f"{n} ({_horas(f['caida_min'])})" for n, f in caidas) + ".")
+    estaciones_f = [f for f in fuentes.values() if f["tipo"].startswith("estacion")]
+    datos["conteo"] = {
+        "estaciones_activas": len(estaciones_f),
+        "estaciones_que_sirven": sum(f["sirve"] for f in estaciones_f),
+    }
+    llegadas = _ultima_linea_jsonl(DATA / "radar/llegadas_sinarame.jsonl")
+    ultima_hora = [x for x in llegadas
+                   if (frescura.edad_min(x.get("capturado_utc"), ahora) or 1e9) <= 60.0]
+    atrasos = sorted(x["atraso_sinarame_min"] for x in ultima_hora
+                     if isinstance(x.get("atraso_sinarame_min"), (int, float)))
+    datos["conteo"].update({
+        "radar_imagenes_ultima_hora": len(ultima_hora),
+        "radar_esperadas_hora": RADAR_ESPERADAS_HORA,
+        "radar_atraso_sinarame_mediana_min": round(statistics.median(atrasos), 1) if atrasos else None,
+    })
+    if llegadas and len(ultima_hora) <= RADAR_MINIMO_HORA:
+        alertas.append(f"En la última hora llegaron {len(ultima_hora)} de {RADAR_ESPERADAS_HORA} "
+                       "imágenes de radar.")
 
     # Reloj CWOP -----------------------------------------------------------
     cwop = leer(DATA / "ia/estaciones/observaciones/cwop_actual.json") or {}
