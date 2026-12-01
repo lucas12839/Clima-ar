@@ -3502,8 +3502,33 @@ def resumen() -> dict[str, Any]:
         },
         "rayos": _rayos_recientes(),
         "precision": _precision_trayectoria(),
+        "aciertos": _aciertos(),
         **radar_metadata(),
     }
+
+
+VERIFICADOR_FILE = IA_DIR / "verificador" / "resumen.json"
+VERIFICADOR_MAX_MIN = 120.0
+ACIERTOS_CAMPOS = ("nombre", "estado", "casos", "acierto_pct", "de_cada_10", "anticipacion_mediana_min",
+                   "pasaron", "pasaron_avisadas_pct", "que_se_controla")
+
+
+def _aciertos() -> dict[str, Any] | None:
+    """Plan 2, bloque 11: el único resumen de aciertos (scripts/verificador.py). Si el
+    verificador no corrió en las últimas 2 h, no se muestra (no se presentan números viejos
+    como actuales)."""
+    from scripts.estaciones.frescura import edad_min
+
+    datos = read_json(VERIFICADOR_FILE) or {}
+    edad = edad_min(datos.get("generado_utc")) if isinstance(datos, dict) else None
+    if edad is None or edad > VERIFICADOR_MAX_MIN:
+        return None
+    herramientas = []
+    for clave, h in (datos.get("herramientas") or {}).items():
+        if isinstance(h, dict):
+            herramientas.append({"id": clave, **{k: h.get(k) for k in ACIERTOS_CAMPOS}})
+    return {"desde_utc": datos.get("desde_utc"), "casos_minimos": (datos.get("reglas") or {}).get("casos_minimos"),
+            "herramientas": herramientas}
 
 
 def _precision_trayectoria() -> dict[str, Any] | None:

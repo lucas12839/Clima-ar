@@ -354,3 +354,12 @@ main { max-width: 760px; margin: 0 auto; padding: 14px max(4vw, 12px) 8px; }
 .ficha .leaflet-popup-content-wrapper { background: #16263d; color: #eef3fb; border-radius: 12px; }
 .ficha .leaflet-popup-content { font-size: 12px; line-height: 1.4; margin: 8px 10px; }
 .ficha .leaflet-popup-tip { background: #16263d; }
+
+/* Plan 2, bloque 11: cuánto acierta cada aviso (verificador único). */
+.aciertos-det summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.aciertos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.aciertos-lista li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--borde); }
+.aciertos-lista b { font-size: 14px; }
+.aciertos-lista .ac-num { font-weight: 700; font-size: 14px; text-align: right; }
+.aciertos-lista small { grid-column: 1 / -1; font-size: 12px; color: var(--suave); }
+.aciertos-lista li[data-e="sin medir"] .ac-num, .aciertos-lista li[data-e="sin forma de medir"] .ac-num { color: var(--suave); font-weight: 600; }

@@ -1001,11 +1001,15 @@ def ejecutar(ahora: datetime | None = None) -> dict[str, Any]:
     if campo is not None:
         obs_loc = nc.picos_por_zona(campo, zl)
         obs_reg = nc.picos_por_zona(campo, zr)
+        obs_10 = nc.picos_por_zona(campo, zonas_localidades(campo.shape, localidades, MARGEN_LLEGADA_KM))
+        # Plan 2, bloque 11: lo que mide el radar en cada localidad, para el verificador único
+        # (scripts/verificador.py). Mismas zonas y mismo campo limpio que la verificación del 5b.
+        salida["observado_radar"] = {"radar_utc": radar_ts,
+                                     "localidad": {k: round(float(x), 1) for k, x in obs_loc.items()},
+                                     "hasta_10km": {k: round(float(x), 1) for k, x in obs_10.items()}}
         if verif.get("ultima_imagen_verificada") != radar_ts:
             verificar(verif, radar_dt, obs_loc, obs_reg)
-            zl10_obs = zonas_localidades(campo.shape, localidades, MARGEN_LLEGADA_KM)
-            verificar_llegadas(verif, radar_dt, {"localidad": obs_loc,
-                                                 "hasta_10km": nc.picos_por_zona(campo, zl10_obs)})
+            verificar_llegadas(verif, radar_dt, {"localidad": obs_loc, "hasta_10km": obs_10})
             verif["ultima_imagen_verificada"] = radar_ts
         # Guardar el pronóstico de llegada (uno por imagen de radar: el primero que se emite).
         if llegada_loc and edad is not None:

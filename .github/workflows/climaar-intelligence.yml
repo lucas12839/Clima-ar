@@ -800,6 +800,13 @@ jobs:
           # pudo ver. Lo compara el medidor (climaar-calibracion.yml). Nunca corta el ciclo.
           timeout 30 python scripts/registro_avisos.py || echo "AVISO: registro de avisos no disponible en este ciclo"
 
+      - name: Verificador único (plan 2, bloque 11)
+        run: |
+          # Cada herramienta que se ve registra qué dijo, dónde y hasta cuándo, y se controla
+          # sola con lo que pasó (radar, estaciones, rayos). Un solo resumen de aciertos que
+          # lee la página (data/ia/verificador/resumen.json). Nunca corta el ciclo.
+          timeout 60 python scripts/verificador.py || echo "AVISO: verificador no disponible en este ciclo"
+
       - name: Puntaje de gravedad contra lo medido e informe mensual de aciertos (en paralelo)
         run: |
           set -euo pipefail

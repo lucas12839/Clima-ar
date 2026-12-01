@@ -377,6 +377,32 @@ function pintarVivo() {
     ? `${donde}: ${fmt(t.temperatura)} °C · viento ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}` : "";
 }
 
+/* Plan 2, bloque 11: el único resumen de aciertos (verificador). Solo números medidos. */
+function pintarAciertos() {
+  const a = estado.resumen && estado.resumen.aciertos;
+  const lista = (a && a.herramientas) || [];
+  if (!lista.length) {
+    $("aciertosResumen").textContent = "El control de aciertos no se actualizó en las últimas 2 horas.";
+    $("aciertosLista").innerHTML = "";
+    return;
+  }
+  const medidas = lista.filter(h => h.estado === "medido" || h.estado === "posible");
+  const desde = a.desde_utc ? new Date(a.desde_utc).toLocaleDateString("es-AR", { day: "numeric", month: "numeric", timeZone: "America/Argentina/Buenos_Aires" }) : null;
+  $("aciertosResumen").textContent = medidas.length
+    ? `${medidas.length} de ${lista.length} avisos ya tienen su acierto medido con casos reales` + (desde ? ` (desde el ${desde}).` : ".")
+    : `Todavía no hay ${fmt(a.casos_minimos || 30)} casos de ningún aviso para decir cuánto acierta` + (desde ? ` (se mide desde el ${desde}).` : ".");
+  $("aciertosLista").innerHTML = lista.map(h => {
+    const n = h.estado === "medido" || h.estado === "posible"
+      ? `${fmt(h.de_cada_10)} de cada 10` : h.estado;
+    const det = [];
+    if (num(h.casos)) det.push(`${fmt(h.casos)} casos`);
+    if (num(h.anticipacion_mediana_min) !== null) det.push(`avisa ~${fmt(h.anticipacion_mediana_min)} min antes`);
+    if (num(h.pasaron) && num(h.pasaron_avisadas_pct) !== null) det.push(`de ${fmt(h.pasaron)} que pasaron, ${fmt(h.pasaron_avisadas_pct)} % tuvo aviso`);
+    det.push("Se controla: " + (h.que_se_controla || ""));
+    return `<li data-e="${esc(h.estado || "")}"><b>${esc(h.nombre || h.id)}</b><span class="ac-num">${esc(n)}</span><small>${esc(det.join(" · "))}</small></li>`;
+  }).join("");
+}
+
 function pintarLocalidades() {
   const lista = (estado.resumen && estado.resumen.localidades) || [];
   $("localidadesGrid").innerHTML = lista.map(l => {
@@ -1025,7 +1051,7 @@ async function actualizarGeneral() {
     estado.resumen = await pedir("/resumen");
     estado.ultimaAct = Date.now();
     $("sinConexion").classList.add("oculto");
-    llenarSelector(); pintarVivo(); pintarTormenta(); pintarLocalidades(); pintarMapa(); pintarListaTormentas(); pintarTiempo();
+    llenarSelector(); pintarVivo(); pintarTormenta(); pintarLocalidades(); pintarAciertos(); pintarMapa(); pintarListaTormentas(); pintarTiempo();
   } catch (e) {
     avisarDatosViejos();
   }
