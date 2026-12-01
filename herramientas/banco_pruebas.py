@@ -318,6 +318,35 @@ def _etiquetar(celda: dict, sat: list[dict] | None) -> str:
     return cerca["etiqueta"]
 
 
+def medir_seguimiento(regs: list[dict]) -> dict:
+    """Cuántas veces una tormenta cambia de número o salta (plan 2, bloque 4).
+
+    Entre imágenes seguidas (5 a 20 min), para cada tormenta presente:
+    - número cambiado: deja de aparecer y aparece un número NUEVO a 20 km o
+      menos de donde tenía que estar (su posición movida con su movimiento);
+    - salto: sigue con su número pero se movió más rápido que 120 km/h
+      (dejó de ser la misma tormenta o su centro saltó de una celda a otra).
+    """
+    pasos = cambiados = saltos = 0
+    vistos: set = set()
+    for a, b in zip(regs, regs[1:]):
+        gap = (de_stamp(b["frame"]) - de_stamp(a["frame"])).total_seconds() / 60.0
+        ta = {t["id"]: t for t in a["tracks"]}
+        tb = {t["id"]: t for t in b["tracks"]}
+        vistos |= set(ta)
+        if not 5.0 <= gap <= 20.0:
+            continue
+        nuevos = [t for k, t in tb.items() if k not in vistos]
+        for k, t in ta.items():
+            pasos += 1
+            if k in tb:
+                saltos += math.hypot(tb[k]["x"] - t["x"], tb[k]["y"] - t["y"]) * KM_PX > 120.0 * gap / 60.0
+                continue
+            px, py = t["x"] + (t["vx"] or 0.0) * gap, t["y"] + (t["vy"] or 0.0) * gap
+            cambiados += any(math.hypot(n["x"] - px, n["y"] - py) * KM_PX <= 20.0 for n in nuevos)
+    return {"pasos": pasos, "numero_cambiado": cambiados, "saltos": saltos}
+
+
 def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidades: list[dict]) -> dict:
     regs = corrida["registros"]
     # 1. Falsas alarmas: celdas de lluvia fuerte (nivel 5-6 del radar, ~46 dBZ
@@ -435,6 +464,7 @@ def medir(corrida: dict, caso: dict, satelite: dict[str, list[dict]], localidade
         "deteccion_pct": round(100.0 * detectadas / reales, 1) if reales else None,
         "error_posicion_km": {str(h): {"mediana": mediana(v), "muestras": len(v)} for h, v in errores.items()},
         "llegadas": llegadas, "llegadas_avisadas": avisadas,
+        "seguimiento": medir_seguimiento(regs),
         "anticipacion_min": {"mediana": mediana(anticip), "muestras": len(anticip)},
         "primer_error": corrida["errores"][0] if corrida["errores"] else None,
         "perdidas": perdidas[:200],
@@ -461,6 +491,9 @@ def totales(medidas: list[dict]) -> dict:
         "mapa_eco_falso_visible_px": sum(m["mapa_eco_falso_visible_px"] for m in medidas),
         "llegadas": sum(m["llegadas"] for m in medidas),
         "llegadas_avisadas": sum(m["llegadas_avisadas"] for m in medidas),
+        "seguimiento_pasos": suma("seguimiento", "pasos"),
+        "numero_cambiado": suma("seguimiento", "numero_cambiado"),
+        "saltos_de_centro": suma("seguimiento", "saltos"),
     }
 
 
@@ -496,6 +529,8 @@ def informe(nueva: dict, vieja: dict | None) -> str:
             ("mapa: píxeles de eco falso visibles", "mapa_eco_falso_visible_px", "bajo"),
             ("error de posición a 10 min (km)", ("error_posicion_km", "10", "mediana"), "bajo"),
             ("error de posición a 30 min (km)", ("error_posicion_km", "30", "mediana"), "bajo"),
+            ("tormentas que cambian de número", ("seguimiento", "numero_cambiado"), "bajo"),
+            ("saltos de más de 120 km/h", ("seguimiento", "saltos"), "bajo"),
             ("llegadas avisadas", "llegadas_avisadas", "alto"),
             ("anticipación (min, mediana)", ("anticipacion_min", "mediana"), "alto"),
         ]
@@ -526,6 +561,8 @@ def informe(nueva: dict, vieja: dict | None) -> str:
                              ("imágenes con alguna fuerte falsa", "frames_con_falsa_fuerte", "bajo"),
                              ("mapa: píxeles de eco real tapados", "mapa_eco_real_tapado_px", "bajo"),
                              ("mapa: píxeles de eco falso visibles", "mapa_eco_falso_visible_px", "bajo"),
+                             ("tormentas que cambian de número", "numero_cambiado", "bajo"),
+                             ("saltos de más de 120 km/h", "saltos_de_centro", "bajo"),
                              ("llegadas avisadas", "llegadas_avisadas", "alto")]:
         lineas.append(_fila(nombre, t.get(k), tv.get(k) if tv else None, mejor) if tv else _fila(nombre, t.get(k)))
     return "\n".join(lineas)

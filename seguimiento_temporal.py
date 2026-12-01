@@ -48,6 +48,7 @@ KM_POR_PIXEL = 240.0 / 255.5
 VELOCIDAD_FISICA_MAX_KMH = 120.0
 PESO_MEDIDA_NUEVA = 0.4
 GIRO_BRUSCO_GRADOS = 90.0
+VELOCIDAD_RECUPERACION_KMH = 70.0
 
 
 def kmh_a_px_min(kmh):
@@ -786,6 +787,33 @@ def compatibilidad(
         ):
             return None
 
+        # Recuperar una tormenta que faltó en una o más imágenes, sin tocarse:
+        # solo si llegó a donde la lleva una velocidad real. Medido en el
+        # banco de pruebas (20 y 28/11): el 99 % de las tormentas va a 65 km/h
+        # o menos. Antes se aceptaba hasta 120 km/h y la 673 (24/11, eco sin
+        # nube) "llegó" a 34 km en 20 min, a 102 km/h.
+        if (
+            overlap < 0.02
+            and entero(track.get("missed_frames", 0)) > 0
+            and d_pred > kmh_a_px_min(VELOCIDAD_RECUPERACION_KMH) * max(intervalo, 1.0) + MARGEN_CENTROIDE_PX
+        ):
+            return None
+
+    # La misma tormenta aunque cambie mucho de tamaño o de forma (dos celdas
+    # que se juntan, una que crece rápido o que se achica): el centro donde
+    # tenía que estar cae adentro de la tormenta más grande de las dos.
+    # Plan de trabajo 2, bloque 4: antes estas recibían un número nuevo.
+    radio_mayor = math.sqrt(max(area_a, area_b) / math.pi)
+    previa = anterior
+    if track is not None:
+        px, py = posicion_predicha(track, intervalo)
+        previa = {**anterior, "x": px, "y": py}
+    chica, grande = (previa, actual) if area_a <= area_b else (actual, previa)
+    contenida = (
+        (d_pred if d_pred is not None else d) <= radio_mayor + MARGEN_CENTROIDE_PX
+        or _contenido(chica, grande) >= MIN_CONTENIDO
+    )
+
     if overlap < 0.02:
 
         if (
@@ -795,18 +823,18 @@ def compatibilidad(
         ):
             return None
 
-        if area_min < 0.45:
+        if not contenida and area_min < 0.45:
             return None
 
-        if forma < 0.35:
+        if not contenida and forma < 0.35:
             return None
 
     else:
 
-        if area_min < 0.25:
+        if not contenida and area_min < 0.25:
             return None
 
-        if forma < 0.25:
+        if not contenida and forma < 0.25:
             return None
 
     proximidad = max(
