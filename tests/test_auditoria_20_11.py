@@ -27,7 +27,9 @@ def hace(minutos):
 
 def test_limites_por_red():
     assert frescura.es_fresca(hace(14), "bcp", AHORA)
-    assert not frescura.es_fresca(hace(16), "bcp", AHORA)
+    # BCP: 25 min desde el 01/12/2026 (lectura cada 6-10 min + cadena + página).
+    assert frescura.es_fresca(hace(24), "bcp", AHORA)
+    assert not frescura.es_fresca(hace(26), "bcp", AHORA)
     # SMN horario: llega 20-25 min tarde. Antes (15 min) nunca entraba.
     assert frescura.es_fresca(hace(25), "smn", AHORA)
     assert frescura.es_fresca(hace(89), "smn", AHORA)
@@ -86,7 +88,7 @@ def test_validar_red_smn_con_25_min_y_estaciones_muertas(tmp_path, monkeypatch):
     out = json.loads((tmp_path / "o.json").read_text())
     assert out["smn"] == {"total": 1, "valid": 1}
     assert out["estaciones_sin_datos_24h"] == ["PASMAN"]
-    assert out["max_age_minutes_por_red"] == {"bcp": 15.0, "smn": 90.0}
+    assert out["max_age_minutes_por_red"] == {"bcp": 25.0, "smn": 90.0}
 
 
 # 3. Numeración continua de tormentas -------------------------------------------

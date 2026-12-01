@@ -69,7 +69,7 @@ class StationValidationTests(unittest.TestCase):
             {"network": "smn", "wigos_id": "W", "name": "C", "active": True},
         ]}
         bcp = [
-            {"station_id": 1, "observation_time": (self.now - timedelta(minutes=16)).isoformat()},
+            {"station_id": 1, "observation_time": (self.now - timedelta(minutes=26)).isoformat()},
             {"station_id": 2, "observation_time": (self.now + timedelta(minutes=1)).isoformat()},
         ]
         smn = [{"wigos": "W"}]

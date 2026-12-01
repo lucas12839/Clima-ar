@@ -46,3 +46,22 @@ las 16:13 (hora de Argentina), no en la documentación.
 - Bahía Blanca Noroeste (CWOP) figura a 6,7 km del centro (coordenadas que publica la estación);
   Lucas la tenía a 2 km. Si la ubicación está mal, cambia qué localidad representa.
 - El acierto por fuerza del aviso ("tormenta fuerte" desde 40 dBZ) espera 30 casos del verificador.
+
+## Viento: un solo dato y validado contra el SMN (01/12/2026, 19:12)
+
+Arriba decía "viento 15 km/h" y la tarjeta "ráfagas 82, medio 38". La lectura de Bahía
+Blanca Centro tenía 17 min cuando se miró la página, y el límite era 15: arriba se pasaba
+sin avisar al modelo (15 km/h, 20 °C) y la tarjeta seguía con lo medido en otro momento.
+
+- Las estaciones BCP publican cada 6 min (mediana; 10 el 90 % de las veces, hasta 16),
+  la cadena las levanta con 2 a 7 min y la página se refresca cada ~10 min: límite 25 min.
+- La tarjeta de viento usa la misma lectura que arriba (misma estación, misma hora).
+- Una localidad con anemómetros propios nunca muestra el viento del modelo como "ahora":
+  sin lectura reciente, lo dice.
+
+Validación de Bahía Blanca Centro contra el aeropuerto (SMN, dato oficial), 16 horas
+del 01/12 con viento de 10 km/h o más: el viento medio da 0,94 veces el del SMN (1,5 km/h
+de menos, mediana). La única ráfaga oficial del día (20:00 UTC, 52 km/h) contra 56 km/h en
+Centro. A las 22:00 UTC el SMN midió 39 km/h de viento medio. Las ráfagas de 70-82 km/h de
+Centro son reales. Grünbein mide 0,57 veces el SMN (lugar protegido): por eso, de la zona se
+toma la más alta.
