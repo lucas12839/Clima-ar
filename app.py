@@ -2998,10 +2998,27 @@ def _prediccion_por_localidad() -> dict[str, dict[str, Any]]:
     return salida
 
 
+def _pluviometro_por_localidad() -> dict[str, dict[str, Any]]:
+    """Acumulado de hoy del pluviómetro de cada localidad (30/11/2026)."""
+    from scripts.estaciones.frescura import edad_min
+
+    sen = read_json(IA_DIR / "estaciones" / "senales_superficie.json") or {}
+    edad = edad_min(sen.get("generado_utc"))
+    if edad is None or edad > 30:
+        return {}
+    salida = {}
+    for lid, v in (sen.get("localidades") or {}).items():
+        if isinstance(v, dict) and _num(v.get("lluvia_hoy_mm"), 1) is not None:
+            salida[lid] = {"hoy_mm": _num(v.get("lluvia_hoy_mm"), 1),
+                           "estacion": v.get("lluvia_hoy_estacion")}
+    return salida
+
+
 def _localidades_resumen() -> list[dict[str, Any]]:
     config = read_json(LOCALIDADES_FILE) or {}
     formacion = _formacion_por_localidad()
     prediccion = _prediccion_por_localidad()
+    pluvio = _pluviometro_por_localidad()
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo")
     tipo = tipo if isinstance(tipo, dict) else {}
@@ -3030,6 +3047,7 @@ def _localidades_resumen() -> list[dict[str, Any]]:
             "radio_km": loc.get("radio_km"),
             "con_datos": bool(datos),
             "formacion": formacion.get(loc["id"]),
+            "pluviometro": pluvio.get(loc["id"]),
             "prediccion": prediccion.get(loc["id"]) or {
                 "estado": "sin_datos",
                 "texto": "La predicción no se actualizó en los últimos minutos",

@@ -182,6 +182,8 @@ function pintarPrediccion(loc, conCuenta) {
   }
   if (p.confirmada && Array.isArray(p.fuentes)) extra.push("confirmada por " + p.fuentes.map(f => FUENTES_TXT[f] || f).join(", "));
   if (num(p.confianza_pct) !== null) extra.push(`acierta ${fmt(p.confianza_pct)} % de las veces`);
+  // Con la cuenta regresiva o "está sobre" a la vista, la frase de tormenta repetía lo mismo.
+  caja.classList.toggle("oculto", !!conCuenta && /^(tormenta|encima)/.test(p.estado || ""));
   caja.dataset.e = p.estado || "sin_datos";
   caja.innerHTML = esc(texto) + (extra.length ? `<small>${esc(extra.join(" · "))}</small>` : "");
 }
@@ -213,14 +215,17 @@ function pintarTormenta() {
 
   const min = num(loc.minutos_hasta_llegada);
   const caja = $("llegada");
-  if (min !== null) {
+  // 30/11/2026: "0 min para que llegue" cuando ya está encima no se entendía.
+  if (min !== null && min > 2) {
     const hora = new Date(Date.now() + min * 60000);
     caja.innerHTML = `<div class="cuenta-min"><b>${esc(fmt(min))}</b><span>min</span></div>
       <div class="cuenta-txt">para que llegue a ${esc(loc.nombre)}<br><strong>cerca de las ${esc(horaLocal(hora.toISOString()))}</strong>` +
       (loc.resumen_al_llegar ? `<br><span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
     caja.classList.remove("oculto");
-  } else if (loc.sobre_la_localidad) {
-    caja.innerHTML = `<div class="cuenta-txt"><strong>La tormenta está sobre ${esc(loc.nombre)}</strong></div>`;
+  } else if (loc.sobre_la_localidad || min !== null) {
+    // Sin rayos cerca es lluvia, no tormenta (30/11/2026).
+    const conRayosLoc = num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
+    caja.innerHTML = `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`;
     caja.classList.remove("oculto");
   } else {
     caja.classList.add("oculto");
@@ -246,6 +251,9 @@ function pintarTormenta() {
   $("celdaCercana").textContent = textoCelda(loc);
 }
 
+// "BAHIA BLANCA CENTRO (CWOP)" -> "Bahia Blanca Centro"
+const nombreEstacion = n => String(n || "").replace(/\s*\(.*?\)\s*/g, " ").trim().toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
+
 const FUENTE_TXT = { radar: "radar", estaciones: "estaciones", modelo: "modelo europeo", goes19: "satélite", radar_movido: "radar estimado" };
 const fuenteTxt = f => String(f || "").split("+").map(x => FUENTE_TXT[x] || x).filter(Boolean).join(" + ");
 
@@ -254,25 +262,31 @@ const fuenteTxt = f => String(f || "").split("+").map(x => FUENTE_TXT[x] || x).f
 function cifrasFenomeno(k, f, loc) {
   const det = [];
   const llega = (loc.al_llegar && loc.al_llegar[k]) || null;
-  const minLlega = num(loc.minutos_hasta_llegada);
+  // "Al llegar" solo si todavía no llegó (30/11/2026: decía "puede llover al
+  // llegar" con la tormenta encima).
+  const minLlega = num(loc.minutos_hasta_llegada) > 2 && !loc.sobre_la_localidad ? num(loc.minutos_hasta_llegada) : null;
+  const pluvio = loc.pluviometro || null;
   let dato = null;
   if (k === "lluvia") {
     if (num(f.mm_h) !== null && num(f.grado) > 0) dato = `${fmt(f.mm_h, 1)} mm/h`;
     else if (num(f.mm_1h) !== null) dato = `${fmt(f.mm_1h, 1)} mm en 1 h`;
     const ac = loc.acumulado_radar_mm || {};
-    if (num(f.mm_3h) !== null) det.push(`Medido: ${fmt(f.mm_1h, 1)} mm en 1 h · ${fmt(f.mm_3h, 1)} mm en 3 h`);
+    if (num(f.mm_3h) !== null) det.push(`Pluviómetro: ${fmt(f.mm_1h, 1)} mm en la última hora · ${fmt(f.mm_3h, 1)} mm en 3 h`);
     else if (num(ac["1h"]) >= 0.5 || num(ac["3h"]) >= 0.5) det.push(`Ya llovió: ${fmt(ac["1h"], 1)} mm en 1 h · ${fmt(ac["3h"], 1)} mm en 3 h (radar)`);
-    if (llega && num(llega.mm_h) > 0 && minLlega !== null && f.cuando !== "al_llegar") det.push(`Puede llover al llegar: ~${fmt(llega.mm_h, 0)} mm/h`);
+    if (pluvio && num(pluvio.hoy_mm) !== null) det.push(`Acumulado de hoy: ${fmt(pluvio.hoy_mm, 1)} mm` + (pluvio.estacion ? ` (${nombreEstacion(pluvio.estacion)})` : ""));
+    if (llega && num(llega.mm_h) > 0 && minLlega !== null && f.cuando !== "al_llegar") det.push(`Cuando llegue la tormenta: ~${fmt(llega.mm_h, 0)} mm/h`);
+    // El pronóstico del día solo si todavía no llovió (con lluvia medida confundía).
     const hoy = pronosticoLocal()[0].hoy;   // "dias" empieza mañana
-    if (hoy && num(hoy.prob_lluvia) !== null) det.push(`Hoy en la zona: ${fmt(hoy.prob_lluvia)} % de probabilidad` + (num(hoy.lluvia_mm) > 0 ? ` · ${fmt(hoy.lluvia_mm, 1)} mm (pronóstico)` : ""));
+    if (hoy && num(hoy.prob_lluvia) !== null && !(num(f.grado) > 0) && !(pluvio && num(pluvio.hoy_mm) > 0))
+      det.push(`Pronóstico para hoy: ${fmt(hoy.prob_lluvia)} % de probabilidad de lluvia` + (num(hoy.lluvia_mm) > 0 ? ` (~${fmt(hoy.lluvia_mm, 1)} mm)` : ""));
   } else if (k === "viento") {
     if (num(f.rafaga_kmh) !== null) dato = `ráfagas ${fmt(f.rafaga_kmh)} km/h`;
     if (num(f.viento_kmh) !== null) det.push(`Viento medio: ${fmt(f.viento_kmh)} km/h`);
-    if (llega && num(llega.rafaga_kmh) > num(f.rafaga_kmh || 0) && minLlega !== null) det.push(`Al llegar: ráfagas de ~${fmt(llega.rafaga_kmh)} km/h`);
+    if (llega && num(llega.rafaga_kmh) > num(f.rafaga_kmh || 0) && minLlega !== null) det.push(`Cuando llegue la tormenta: ráfagas de ~${fmt(llega.rafaga_kmh)} km/h`);
   } else if (k === "granizo") {
     const m = /(\d+)\s*dBZ/.exec(f.razon || "");
     if (m && num(f.grado) > 0) det.push(`Señal del radar: ${m[1]} dBZ (el granizo es posible desde 50)`);
-    if (llega && num(llega.grado) > num(f.grado || 0) && minLlega !== null) det.push(`Al llegar: granizo ${llega.categoria}`);
+    if (llega && num(llega.grado) > num(f.grado || 0) && minLlega !== null) det.push(`Cuando llegue la tormenta: granizo ${llega.categoria}`);
   } else if (k === "electrica") {
     if (num(f.tasa_por_min) > 0) dato = `${fmt(f.tasa_por_min, 1)} rayos/min`;
     if (num(f.grado) > 0) det.push("A menos de 30 km de la localidad");
@@ -305,8 +319,12 @@ function pintarVivo() {
     ry.disponible ? `últimos 10 min · ${fmt(ry.ultima_hora)} en la hora` : "satélite sin datos nuevos",
     !ry.disponible ? "atraso" : ry.ultimos_10_min > 0 ? "activo" : "ok");
   const amb = r.ambiente || "—";
-  chip("chipAmbiente", amb.replace(/^Ambiente\s+/i, "").replace(/\s+a tormentas$/i, ""), "para tormentas",
-    /muy favorable|favorable/i.test(amb) && !/poco/i.test(amb) ? "activo" : "ok");
+  const ambCorto = amb.replace(/^Ambiente\s+/i, "").replace(/\s+a tormentas$/i, "");
+  const favorable = /muy favorable|favorable/i.test(amb) && !/poco|no favorable|desfavorable/i.test(amb);
+  // 30/11/2026: con tormentas con rayos a la vista decía "poco favorable" (es lo
+  // que calcula el modelo): manda lo que se ve, y el modelo queda como dato.
+  if (conRayos && !favorable) chip("chipAmbiente", "tormentas activas", `el modelo lo daba ${ambCorto.toLowerCase()}`, "activo");
+  else chip("chipAmbiente", ambCorto, "para tormentas", favorable ? "activo" : "ok");
 
   const aviso = $("avisoAtraso");
   if (frame && edad !== null && edad > 15) {
@@ -327,7 +345,7 @@ function pintarLocalidades() {
   const lista = (estado.resumen && estado.resumen.localidades) || [];
   $("localidadesGrid").innerHTML = lista.map(l => {
     const n = num(l.nivel) || 0, min = num(l.minutos_hasta_llegada);
-    const sub = min !== null ? `llega en ~${fmt(min)} min` : l.sobre_la_localidad ? "tormenta encima"
+    const sub = min !== null && min > 2 ? `llega en ~${fmt(min)} min` : (l.sobre_la_localidad || min !== null) ? (num(((l.fenomenos || {}).electrica || {}).grado) > 0 ? "tormenta encima" : "lloviendo")
       : (l.formacion && l.formacion.texto && !n) ? l.formacion.texto.toLowerCase()
       : (l.resumen || l.resumen_ahora || (n ? l.etiqueta : "sin tormentas"));
     return `<button class="loc${l.id === estado.localidad ? " elegida" : ""}" data-id="${esc(l.id)}" data-n="${n}">
@@ -479,12 +497,22 @@ function textoCelda(loc) {
   // Primero la tormenta (con rayos) más cercana; si no hay, el eco de lluvia.
   const cerca = ts.map(t => ({ t, d: distKm(p, [t.lat, t.lon]) })).sort((a, b) => a.d - b.d);
   const c = cerca.find(x => esTormenta(x.t)) || cerca[0];
+  // 30/11/2026: si llueve encima (eco sin rayos) y la tormenta está lejos, se dicen las dos cosas.
+  const radio = Math.max(8, num(loc.radio_km) || 0);
+  const encima = cerca[0].d <= radio && cerca[0] !== c ? `Llueve sobre ${loc.nombre}. ` : "";
   const donde = NOMBRE_PUNTO[punto(rumbo(p, [c.t.lat, c.t.lon]))];
-  let txt = esTormenta(c.t) ? `Tormenta más cercana: a ${fmt(c.d)} km al ${donde}`
-    : `Lluvia más cercana (sin rayos): a ${fmt(c.d)} km al ${donde}`;
+  let txt = encima + (esTormenta(c.t) ? `Tormenta más cercana: a ${fmt(c.d)} km al ${donde}`
+    : `Lluvia más cercana (sin rayos): a ${fmt(c.d)} km al ${donde}`);
   if (c.t.direccion && num(c.t.velocidad_kmh) > 2) {
     txt += `, se mueve hacia el ${NOMBRE_PUNTO[c.t.direccion] || c.t.direccion}`;
     txt += c.t.movimiento_dudoso ? " (velocidad incierta)" : ` a ${fmt(c.t.velocidad_kmh)} km/h`;
+  }
+  // 30/11/2026: decir si va hacia la localidad o no.
+  if (c.d <= radio) return `${esTormenta(c.t) ? "La tormenta" : "La lluvia"} está sobre ${loc.nombre}.`;
+  if (num(c.t.rumbo_grados) !== null && num(c.t.velocidad_kmh) > 2 && !c.t.movimiento_dudoso) {
+    const haciaLoc = rumbo([c.t.lat, c.t.lon], p);
+    const dif = Math.abs(((num(c.t.rumbo_grados) - haciaLoc + 540) % 360) - 180);
+    txt += dif <= 35 ? `: viene hacia ${loc.nombre}` : dif >= 100 ? `: se aleja de ${loc.nombre}` : `: pasa de costado, no va hacia ${loc.nombre}`;
   }
   if (c.t.tendencia_area === "DEBILITANDOSE") txt += " y se está debilitando";
   else if (c.t.tendencia_area === "FORTALECIENDOSE" || c.t.tendencia_area === "CRECIENDO") txt += " y está creciendo";
@@ -662,55 +690,63 @@ function precargar(url, ms = 45000) {
 
 // Animación de imágenes con botón "Último" para volver al instante más nuevo
 // sin esperar a que termine la vuelta.
-// 30/11/2026: antes la animación arrancaba sin esperar las imágenes y cambiaba
-// de cuadro cada 0,7 s; si una imagen tardaba más (el satélite se arma en el
-// servidor, el celular baja lento) el mapa quedaba vacío. Ahora se bajan
-// primero (de a 3), se muestra el avance y se anima solo con las que llegaron.
+// 30/11/2026: arranca apenas hay 2 imágenes bajadas y solo muestra las que ya
+// llegaron (antes cambiaba a imágenes que todavía no estaban y el mapa quedaba
+// vacío; esperar a todas hacía que el satélite tardara demasiado en arrancar).
 function crearAnimador({ boton, botonUltimo, textoBoton, cargar, poner, rotulo, alVolver }) {
   let reloj = null;
-  let cargando = false;
+  let vuelta = 0;          // cambia en cada arranque: corta las bajadas viejas
   const volver = () => {
+    vuelta++;
     if (reloj) clearInterval(reloj);
     reloj = null;
     boton.textContent = textoBoton;
     alVolver();
   };
   boton.addEventListener("click", async () => {
-    if (reloj) { volver(); return; }
-    if (cargando) return;
-    cargando = true;
+    if (reloj || boton.dataset.cargando) { volver(); delete boton.dataset.cargando; return; }
+    const mia = ++vuelta;
+    boton.dataset.cargando = "1";
     boton.textContent = "Cargando…";
     try {
       const todos = await cargar();
       if (!todos.length) throw new Error("sin imágenes");
       const listos = new Array(todos.length).fill(false);
-      let hechas = 0, sig = 0;
+      let hechas = 0, sig = 0, i = 0;
+      const arrancar = () => {
+        if (reloj || mia !== vuelta) return;
+        boton.textContent = "Pausa";
+        reloj = setInterval(() => {
+          // Siguiente imagen que ya llegó (en orden).
+          for (let n = 0; n < todos.length; n++) {
+            const k = i % todos.length;
+            i++;
+            if (listos[k]) { poner(todos[k]); rotulo("Animación · " + horaLocal(todos[k].hora) + (hechas < todos.length ? ` · cargando ${hechas}/${todos.length}` : "")); break; }
+          }
+        }, 700);
+      };
       const trabajar = async () => {
-        while (sig < todos.length) {
+        while (sig < todos.length && mia === vuelta) {
           const k = sig++;
           listos[k] = await precargar(todos[k].url);
           hechas++;
-          boton.textContent = `Cargando ${hechas}/${todos.length}`;
+          if (!reloj && mia === vuelta) boton.textContent = `Cargando ${hechas}/${todos.length}`;
+          if (listos.filter(Boolean).length >= 2) arrancar();
         }
       };
       await Promise.all([trabajar(), trabajar(), trabajar()]);
-      const frames = todos.filter((_, k) => listos[k]);
-      if (frames.length < 2) throw new Error("sin imágenes");
-      let i = 0;
-      boton.textContent = "Pausa";
-      reloj = setInterval(() => {
-        const f = frames[i % frames.length];
-        poner(f); rotulo("Animación · " + horaLocal(f.hora));
-        i++;
-      }, 700);
+      if (mia !== vuelta) return;
+      if (!reloj) throw new Error("sin imágenes");
     } catch (e) {
-      boton.textContent = textoBoton;
-      rotulo("No se pudo cargar la animación.");
+      if (mia === vuelta) {
+        boton.textContent = textoBoton;
+        rotulo("No se pudo cargar la animación.");
+      }
     } finally {
-      cargando = false;
+      if (mia === vuelta || !reloj) delete boton.dataset.cargando;
     }
   });
-  botonUltimo.addEventListener("click", volver);
+  botonUltimo.addEventListener("click", () => { delete boton.dataset.cargando; volver(); });
   return { activa: () => reloj !== null };
 }
 

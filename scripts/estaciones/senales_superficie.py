@@ -230,6 +230,20 @@ def lluvia_en(serie: list[dict], ahora: datetime, horas: float) -> float | None:
     return round(max(total, 0.0), 1)
 
 
+def lluvia_hoy(serie: list[dict], ahora: datetime) -> float | None:
+    """Acumulado del día (desde la medianoche local) según la última lectura de hoy."""
+    local = timezone(timedelta(hours=-3))
+    hoy = ahora.astimezone(local).date()
+    for r in reversed(serie):
+        t = parse_utc(r.get("utc"))
+        if t is None or r.get("lluvia_dia") is None:
+            continue
+        if t.astimezone(local).date() != hoy:
+            return 0.0 if t >= ahora - timedelta(hours=3) else None
+        return round(max(0.0, float(r["lluvia_dia"])), 1)
+    return None
+
+
 def cambio_en(serie: list[dict], campo: str, ahora: datetime, minutos: float) -> float | None:
     """Cambio del campo entre la observación más vieja dentro de la ventana y la última."""
     puntos = [(parse_utc(r["utc"]), r.get(campo)) for r in serie if r.get(campo) is not None]
@@ -256,6 +270,8 @@ def resumen_estacion(nombre: str, serie: list[dict], ahora: datetime, coords) ->
         "presion_hpa": ultima.get("presion"),
         "lluvia_1h_mm": lluvia_en(serie, ahora, 1),
         "lluvia_3h_mm": lluvia_en(serie, ahora, 3),
+        # 30/11/2026: lo que marca el pluviómetro desde la medianoche (hora local).
+        "lluvia_hoy_mm": lluvia_hoy(serie, ahora),
         "salto_presion_30min_hpa": salto_p,
         "cambio_temperatura_30min_c": cambio_t,
         "frente_de_rafagas": bool(
@@ -283,6 +299,12 @@ def resumir(estaciones: list[dict]) -> dict[str, Any]:
         "estaciones": len(estaciones),
         "lluvia_1h_mm": maximo("lluvia_1h_mm"),
         "lluvia_3h_mm": maximo("lluvia_3h_mm"),
+        "lluvia_hoy_mm": maximo("lluvia_hoy_mm"),
+        "lluvia_hoy_estacion": (
+            max((e for e in estaciones if e.get("lluvia_hoy_mm") is not None),
+                key=lambda e: e["lluvia_hoy_mm"])["nombre"]
+            if any(e.get("lluvia_hoy_mm") is not None for e in estaciones) else None
+        ),
         # 24/11/2026: el viento de las estaciones de aficionados (CWOP) no
         # entra al índice: Bahía Noroeste midió 3 km/h con 33 en el Centro
         # (reparada). Con lo medido mandando sobre el modelo, una estación
@@ -557,7 +579,7 @@ def main(ahora: datetime | None = None) -> int:
         if e["calidad"] == "dudosa":
             continue
         if e["calidad_lluvia"] == "dudosa":
-            e = dict(e, lluvia_1h_mm=None, lluvia_3h_mm=None)
+            e = dict(e, lluvia_1h_mm=None, lluvia_3h_mm=None, lluvia_hoy_mm=None)
         aptas.append(e)
     bahia = [e for e in aptas if (e["distancia_bahia_km"] or 999) <= RADIO_BAHIA_KM]
     salida = {
