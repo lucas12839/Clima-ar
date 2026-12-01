@@ -238,8 +238,11 @@ function pintarTormenta() {
   // es distinto, se aclara abajo para que no parezca una contradicción.
   const titulo = loc.resumen || loc.resumen_ahora || (n ? loc.etiqueta : "Sin lluvia ni tormentas");
   // Bloque 5 (30/11/2026): tormenta que se forma cerca, antes de verse en el radar.
+  // Plan 2, bloque 8: con su acierto medido en vivo ("sin medir" hasta 30 casos).
+  const fm = loc.formacion && loc.formacion.medicion;
+  const formAc = fm ? (fm.estado === "medido" || fm.estado === "posible" ? ` · acierta ${fmt(fm.de_cada_10)} de cada 10` : " · acierto sin medir") : "";
   const form = loc.formacion && loc.formacion.texto
-    ? `<span class="foco-ahora">${esc(loc.formacion.texto)} cerca${num(loc.formacion.distancia_km) !== null ? ` (a ~${fmt(loc.formacion.distancia_km)} km)` : ""}</span>` : "";
+    ? `<span class="foco-ahora">${esc(loc.formacion.texto)} cerca${num(loc.formacion.distancia_km) !== null ? ` (a ~${fmt(loc.formacion.distancia_km)} km)` : ""}${esc(formAc)}</span>` : "";
   $("resumenLocal").innerHTML = esc(titulo) +
     (loc.resumen_ahora && loc.resumen && loc.resumen_ahora !== loc.resumen ? `<span class="foco-ahora">En este momento: ${esc(loc.resumen_ahora.charAt(0).toLowerCase() + loc.resumen_ahora.slice(1))}</span>` : "") + form;
 

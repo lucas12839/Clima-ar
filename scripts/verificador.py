@@ -29,8 +29,9 @@ Qué se considera que pasó (escrito, con su razón):
 - Llegada de lluvia / tormenta: el radar ve 15,6 / 26,2 dBZ (los cortes de
   los avisos, escala corregida) en la zona de la localidad con 10 km de margen,
   entre la imagen del aviso y la hora pronosticada + 20 min.
-- Formación: aparece un núcleo de 26,2 dBZ o más a 25 km o menos de la nube
-  avisada dentro de los 90 min.
+- Formación: aparece un núcleo NUEVO de 26,2 dBZ o más a 15 km o menos de la
+  nube avisada dentro de los 60 min (si ya estaba en la imagen del aviso, no
+  se cuenta: no es una tormenta que se forma).
 - Ambiente "favorable a tormentas": hay rayos en los 240 km en las 6 h
   siguientes (en ClimaAR "tormenta" es eco con rayos). "Favorable a tormentas
   severas": en las 6 h hay un núcleo de 55 dBZ o más con rayos, o una ráfaga
@@ -83,8 +84,8 @@ UMBRAL_LLUVIA = 15.57
 UMBRAL_TORMENTA = 26.19
 NUCLEO_SEVERO_DBZ = 55.0
 RAFAGA_SEVERA_KMH = 70.0
-FORMACION_RADIO_KM = 25.0
-FORMACION_PLAZO_MIN = 90.0
+FORMACION_RADIO_KM = 15.0      # el centro del núcleo nuevo, cerca de la nube avisada
+FORMACION_PLAZO_MIN = 60.0     # la verificación estricta del aviso (bloque 5/8)
 AMBIENTE_PLAZO_MIN = 360.0
 FENOMENO_PLAZO_MIN = 60.0
 TOLERANCIA_LLEGADA_MIN = 20.0
@@ -115,9 +116,9 @@ HERRAMIENTAS: dict[str, dict[str, str]] = {
     "ya_llega": {"nombre": "\"Ya llega\" por estaciones",
                  "que_se_controla": "que la lluvia o tormenta llegue antes de la hora dicha + 20 min"},
     "formacion_posible": {"nombre": "Posible tormenta formándose",
-                          "que_se_controla": "que aparezca eco de tormenta a 25 km o menos de la nube en 90 min"},
+                          "que_se_controla": "que aparezca un eco de tormenta nuevo a 15 km o menos de la nube en 60 min"},
     "formacion_se_forma": {"nombre": "Se está formando una tormenta",
-                           "que_se_controla": "que aparezca eco de tormenta a 25 km o menos de la nube en 90 min"},
+                           "que_se_controla": "que aparezca un eco de tormenta nuevo a 15 km o menos de la nube en 60 min"},
     "ambiente_tormentas": {"nombre": "Ambiente favorable a tormentas",
                            "que_se_controla": "que haya rayos en los 240 km en las 6 h siguientes"},
     "ambiente_severas": {"nombre": "Ambiente favorable a tormentas severas",
@@ -438,16 +439,29 @@ def resolver_llegada(ep: dict, serie: list[tuple[datetime, dict]]) -> dict:
 
 
 def resolver_formacion(ep: dict, serie: list[tuple[datetime, dict]]) -> dict:
-    desde = parse(ep.get("radar_desde")) or parse(ep["desde"]) - timedelta(minutes=20)
+    """Eco de tormenta NUEVO cerca de la nube: se busca desde 10 min antes de que el aviso se
+    viera (la imagen del satélite que lo dio) hasta 60 min después. Si en la imagen de radar
+    del aviso ya había tormenta ahí, no es una que se forma y no se cuenta."""
+    radar0 = parse(ep.get("radar_desde"))
+    desde = parse(ep["desde"]) - timedelta(minutes=10)
     hasta = parse(ep["hasta"])
     pts = ep["dice"].get("puntos") or []
     if not pts:
         return {"resultado": "sin_datos"}
+
+    def cerca(o):
+        return next((dbz for la, lo, dbz in o.get("nucleos") or [] if dbz >= UMBRAL_TORMENTA
+                     and any(km(la, lo, p[0], p[1]) <= FORMACION_RADIO_KM for p in pts)), None)
+
+    inicial = next((o for t, o in serie if radar0 is not None and t == radar0 and "nucleos" in o), None)
+    if inicial is not None and cerca(inicial) is not None:
+        return {"resultado": "ya_estaba"}
     ventana = [(t, o) for t, o in _ventana(serie, desde, hasta) if "nucleos" in o]
     for t, o in ventana:
-        for la, lo, dbz in o["nucleos"]:
-            if dbz >= UMBRAL_TORMENTA and any(km(la, lo, p[0], p[1]) <= FORMACION_RADIO_KM for p in pts):
-                return {"resultado": "cumplido", "eco_utc": iso(t), "dbz": dbz}
+        dbz = cerca(o)
+        if dbz is not None:
+            return {"resultado": "cumplido", "eco_utc": iso(t), "dbz": dbz,
+                    "anticipacion_min": round((t - parse(ep["desde"])).total_seconds() / 60.0, 1)}
     if not _cubierta(ventana, desde, hasta):
         return {"resultado": "sin_datos"}
     return {"resultado": "no_cumplido"}
@@ -626,7 +640,7 @@ def resumen(estado: dict, ahora: datetime) -> dict:
                 "sin_datos": a.get("sin_datos", 0) + a.get("sin_forma_de_medir", 0),
                 "acierto_pct": pct, "de_cada_10": int(round(pct / 10.0)) if pct is not None else None}
         ants = [x for x in a.get("anticipaciones") or [] if x > 0]
-        if h in LLEGADAS or h.startswith("llegada"):
+        if h in LLEGADAS or h.startswith("llegada") or h.startswith("formacion"):
             item["anticipacion_mediana_min"] = _mediana(ants)
             item["cumplidos_tarde"] = sum(1 for x in a.get("anticipaciones") or [] if x <= 0)
         pas_av, pas_sin = a.get("pasaron_avisadas", 0), a.get("pasaron_sin_aviso", 0)

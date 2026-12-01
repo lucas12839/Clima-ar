@@ -2,9 +2,19 @@
 """Aviso de tormenta que se forma en el lugar, antes del radar (punto 5).
 
 30/11/2026 (bloque 5): la página muestra "probable" ("Posible tormenta
-formándose", 61 %) e "inminente" ("Se está formando una tormenta", 94 %),
-medidos con verificación estricta (herramientas/verificar_formacion.py). El
-aviso temprano solo por satélite sigue EN PARALELO (no se muestra).
+formándose") e "inminente" ("Se está formando una tormenta"). El aviso
+temprano solo por satélite sigue EN PARALELO (no se muestra).
+
+01/12/2026 (plan 2, bloque 8), vuelto a medir con la escala de dBZ corregida y
+la verificación estricta (eco de tormenta nuevo en la MISMA nube, 12 km, 60 min;
+herramientas/verificar_formacion.py, 20/11 al 01/12): la regla de los dos
+grados (eco débil o rayos + tope <= -20 °C + CAPE >= 500) acertó 74 % (72 de
+97), con el eco apareciendo ~12 min después de la imagen del satélite (que la
+página ve ~27 min antes que el radar). El 94 % / 61 % del 30/11 separaba los
+grados con el índice de elevación del GFS, que no se guardaba: no se puede
+volver a medir. Desde ahora se guarda ("li") y el acierto de cada grado lo
+mide en vivo el verificador único (scripts/verificador.py); la página lo
+muestra ("sin medir" hasta 30 casos). Una nube cualquiera: 8 %.
 
 Toma las nubes en crecimiento que encontró el satélite (goes19/formacion.py,
 en goes19_state.json -> formacion_satelite) y:
@@ -126,18 +136,15 @@ def leer_radar_dbz(path: Path = RADAR_PNG) -> np.ndarray | None:
     from PIL import Image
 
     try:
-        from decodificador_rma10_dbz import DBZ_MAX, DBZ_MIN, PALETTE_INDEX_MAX, PALETTE_INDEX_MIN
+        # La única conversión de índice a dBZ (CLAUDE.md): antes había acá una copia de la fórmula.
+        from decodificador_rma10_dbz import indices_a_dbz
 
         with Image.open(path) as img:
             if img.mode != "P":
                 return None
             transparencia = img.info.get("transparency")
-            idx = np.asarray(img, dtype=float)
-        dbz = DBZ_MIN + (np.clip(idx, PALETTE_INDEX_MIN, PALETTE_INDEX_MAX) - PALETTE_INDEX_MIN) / (
-            PALETTE_INDEX_MAX - PALETTE_INDEX_MIN) * (DBZ_MAX - DBZ_MIN)
-        if transparencia is not None:
-            dbz[idx == transparencia] = np.nan
-        return dbz
+            idx = np.asarray(img)
+        return indices_a_dbz(idx, transparencia if isinstance(transparencia, int) else None).astype(float)
     except Exception:
         return None
 
@@ -601,6 +608,9 @@ def _historial(salida: dict, carpeta: Path = HISTORIAL) -> str:
             "altura_km": o.get("altura_tope_km"), "vapor_ir": o.get("vapor_menos_infrarrojo_c"),
             "rayos": (o.get("rayos") or {}).get("cantidad"), "eco": (o.get("eco_radar") or {}).get("clase"),
             "dbz_max": (o.get("eco_radar") or {}).get("dbz_max"), "cape": (o.get("componentes") or {}).get("cape"),
+            # Bloque 8 del plan 2: el índice de elevación separa "inminente" de "probable" y no
+            # se guardaba, así que el 94 % no se podía volver a medir.
+            "li": (o.get("componentes") or {}).get("indice_elevacion"),
             "grado": (o.get("calificacion") or {}).get("grado"),
             "potencial": (o.get("calificacion") or {}).get("potencial"),
         } for o in salida.get("objetos") or []],

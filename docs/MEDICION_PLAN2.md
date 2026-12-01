@@ -122,3 +122,29 @@ con su acierto).
    con minutos desde ahora y el acierto medido en vivo. El de su fuerza recién con 30 avisos; antes, el
    de todas las tormentas, y se aclara. El margen de la hora, también con 30 casos.
 3. La página muestra ese aviso y no repite la frase de lluvia o tormenta.
+
+## Bloque 8: formación de tormentas (01/12/2026)
+
+`herramientas/verificar_formacion.py` con la escala de dBZ corregida, del 20/11 al 01/12 (registros de
+`data/ia/formacion/` y radar guardado). Acierto = eco de tormenta NUEVO en la misma nube (12 km, 60 min
+desde la imagen del satélite); si ya había eco ahí, no cuenta.
+
+| Regla | Acierto | Mitades (20-25/11 · 26/11-1/12) |
+| --- | --- | --- |
+| Nube cualquiera (base) | 8 % (352 de 4.346) | 5 % · 12 % |
+| Eco débil o rayos + tope ≤ -20 °C + CAPE ≥ 500 (la regla de los dos grados que se ven) | 74 % (72 de 97) | 44 % · 77 % |
+| Lo mismo con tope ≤ -30 °C | 73 % (51 de 70) | 57 % · 75 % |
+| Solo satélite: CAPE ≥ 1000 y enfría 10 °C en 20 min (en paralelo, no se ve) | 25 % (22 de 89) | — · 25 % |
+
+- El eco aparece ~12 min después de la imagen del satélite que dio el aviso (mediana). La página lo
+  muestra ~27 min antes de que el radar lo deje ver (el radar llega con ~20 min de atraso). Solo el
+  aviso por satélite solo da ~32 min, pero acierta 1 de cada 4: sigue sin mostrarse.
+- El 94 % y el 61 % del 30/11 separaban "inminente" de "probable" con el índice de elevación del GFS,
+  que no se guardaba: no se puede volver a medir. Desde ahora se guarda en cada registro ("li").
+- Los grados guardados del 20 al 30/11 son de reglas viejas (grado 3 guardado: 57 %); no sirven para
+  juzgar la regla de hoy.
+- Las mitades difieren mucho (44 % y 77 %): con 97 casos todavía no es un número firme.
+
+Cambio: cada grado muestra en la página su acierto medido en vivo por el verificador único ("sin
+medir" hasta 30 casos), con la misma regla estricta (núcleo nuevo a 15 km en 60 min; si ya estaba, no
+cuenta). La lectura del radar del aviso usa la conversión única de dBZ (había una copia de la fórmula).
