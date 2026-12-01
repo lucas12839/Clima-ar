@@ -353,12 +353,48 @@ def aviso_llegada(tipo, eta, dbz, acierto, hora):
     }
 
 
+# Tormenta = eco con rayos (regla del 30/11/2026: sin rayos cerca es lluvia). El 5b dice
+# "tormenta" por el eco (>= 26,2 dBZ); para el aviso hace falta además la segunda fuente:
+# rayos del GLM en los últimos 20 min a una distancia que lo que llega puede recorrer.
+# Radio = zona de la localidad + 10 km del aviso + 1 km por minuto de llegada (60 km/h,
+# más que el 90 % de las tormentas medidas en noviembre). Sin rayos en ese radio, nada de
+# lo que llega puede ser tormenta: el aviso es de lluvia.
+RAYOS_LLEGADA_VENTANA_MIN = 20.0
+RAYOS_LLEGADA_KM_POR_MIN = 1.0
+RAYOS_LLEGADA_EDAD_MAX_MIN = 20.0
+MARGEN_LLEGADA_KM = 10.0       # el mismo margen de zona que el aviso (nowcast_capas)
+LOCALIDADES = BASE / "config/localidades.json"
+
+
+def rayos_en_camino(rayos, lat, lon, radio_km, eta):
+    """Rayos recientes que pueden ser de lo que llega a la localidad. None: sin datos al día."""
+    from estaciones.frescura import edad_min
+
+    ahora = datetime.now(timezone.utc)
+    if (not isinstance(rayos, dict) or lat is None or lon is None
+            or (edad_min(rayos.get("actualizado_utc"), ahora) or 1e9) > RAYOS_LLEGADA_EDAD_MAX_MIN):
+        return None
+    alcance = (radio_km or 4.0) + MARGEN_LLEGADA_KM + RAYOS_LLEGADA_KM_POR_MIN * max(0.0, eta or 0.0)
+    t0 = ahora.timestamp() - RAYOS_LLEGADA_VENTANA_MIN * 60.0
+    n = 0
+    for r in rayos.get("rayos") or []:
+        if not isinstance(r, (list, tuple)) or len(r) < 3:
+            continue
+        la, lo, t = finite(r[0]), finite(r[1]), finite(r[2])
+        if None in (la, lo, t) or t < t0:
+            continue
+        if distancia_km(lat, lon, la, lo) <= alcance:
+            n += int(finite(r[3], 1) or 1) if len(r) > 3 else 1
+    return n
+
+
 def llegadas_5b(flujo, capas=None):
     """Llegadas que se ven: desde el 20/11/2026 salen del nowcast en capas (5b).
 
     Para cada localidad, la primera llegada de tormenta (>= 26,2 dBZ, escala corregida) a su zona
     con 10 km de margen, grado "probable" (2 de 25 caminos): es lo validado en
-    vivo y en simulación. La llegada "justo sobre la localidad" de tormenta NO
+    vivo y en simulación. Es "tormenta" solo si hay rayos en camino (rayos_en_camino);
+    si no, el aviso es de lluvia. La llegada "justo sobre la localidad" de tormenta NO
     se usa (todavía falla demasiado). El dBZ al llegar es el máximo que el 5b
     pronostica sobre la localidad desde esa hora. Si el 5b no está o no es de
     la misma imagen de radar, queda lo del flujo óptico (como antes).
@@ -380,9 +416,17 @@ def llegadas_5b(flujo, capas=None):
     locs = out.setdefault("localidades", {})
     acierto = ((capas.get("validacion_automatica") or {}).get("llegadas_proxima_hora") or {})
     hora = ((capas.get("validacion_automatica") or {}).get("hora_llegada") or {})
+    rayos = load(RAYOS_MAPA) if RAYOS_MAPA.exists() else {}
+    zonas = {l.get("id"): l for l in ((load(LOCALIDADES) if LOCALIDADES.exists() else {}) or {}).get("localidades") or []}
     for loc_id, c in (capas.get("localidades") or {}).items():
         l5 = (((c.get("llegada_proxima_hora") or {}).get("tormenta") or {}).get("probable") or {})
         eta = finite(l5.get("hasta_10km"))
+        eco_sin_rayos, n_rayos = None, None
+        if eta is not None:
+            z = zonas.get(loc_id) or {}
+            n_rayos = rayos_en_camino(rayos, finite(z.get("lat")), finite(z.get("lon")), finite(z.get("radio_km")), eta)
+            if not n_rayos:
+                eco_sin_rayos, eta = eta, None
         pron = c.get("pronostico_desde_ahora") or {}
         dbz = None
         if eta is not None:
@@ -395,10 +439,13 @@ def llegadas_5b(flujo, capas=None):
         ll["dbz_al_llegar_flujo_optico"] = ll.get("dbz_al_llegar")
         ll["eta_desde_ahora_min"] = eta
         ll["dbz_al_llegar"] = dbz
-        ll["fuente"] = "nowcast_capas: tormenta a <= 10 km de la localidad, grado probable"
+        ll["fuente"] = "nowcast_capas: tormenta a <= 10 km de la localidad, grado probable, con rayos en camino"
         # Bloque 6: un solo aviso por localidad (tormenta; si no, lluvia), con su acierto medido.
         eta_l = finite((((c.get("llegada_proxima_hora") or {}).get("lluvia") or {}).get("probable") or {}).get("hasta_10km"))
         aviso = None
+        if eco_sin_rayos is not None:
+            # Eco fuerte sin rayos (o sin rayos al día): es lluvia, no tormenta.
+            eta_l = eco_sin_rayos if eta_l is None else min(eco_sin_rayos, eta_l)
         if eta is not None:
             aviso = aviso_llegada("tormenta", eta, dbz, acierto, hora)
         elif eta_l is not None:

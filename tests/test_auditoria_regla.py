@@ -87,3 +87,17 @@ def test_frase_muestra_el_acierto_del_verificador(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "_aciertos_por_herramienta",
                         lambda: {"frase_tormenta": {"estado": "posible", "acierto_pct": 41.0}})
     assert app._prediccion_por_localidad()["bahia_blanca"]["confianza_pct"] == 41.0
+
+
+def test_tormenta_que_llega_necesita_rayos_en_camino():
+    # 01/12/2026 18:03: "Tormenta llegando ahora a Bahía Blanca" sin un rayo en la región.
+    import sys
+    sys.path.insert(0, str(app.BASE_DIR / "scripts"))
+    import motor_decision_climaar as md
+    ahora = vf.datetime.now(vf.timezone.utc)
+    t = ahora.timestamp() - 300
+    rayos = {"actualizado_utc": vf.iso(ahora), "rayos": [[-38.4, -62.2, t, 1]]}   # a ~35 km de Bahía
+    assert md.rayos_en_camino(rayos, -38.7176, -62.2654, 10.0, 0.0) == 0         # llega ya: alcance 20 km
+    assert md.rayos_en_camino(rayos, -38.7176, -62.2654, 10.0, 30.0) == 1        # llega en 30 min: 50 km
+    viejo = {"actualizado_utc": vf.iso(ahora - timedelta(minutes=45)), "rayos": rayos["rayos"]}
+    assert md.rayos_en_camino(viejo, -38.7176, -62.2654, 10.0, 30.0) is None      # rayos sin dato al día

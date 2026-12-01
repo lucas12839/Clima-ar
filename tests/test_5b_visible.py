@@ -37,7 +37,8 @@ FLUJO = {"radar_timestamp": "2026-11-20T21:00:00+00:00",
                                                        "velocidad_local_kmh": 40.0}}}}
 
 
-def test_llegada_que_se_ve_sale_del_5b_zona_10km_probable():
+def test_llegada_que_se_ve_sale_del_5b_zona_10km_probable(monkeypatch):
+    monkeypatch.setattr(md, "rayos_en_camino", lambda *a, **k: 3)   # tormenta con rayos en camino
     o = md.llegadas_5b(FLUJO, capas())
     ll = o["localidades"]["bahia_blanca"]["llegada"]
     assert o["fuente_llegadas"] == "nowcast_capas"

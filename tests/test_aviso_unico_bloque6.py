@@ -64,7 +64,8 @@ def test_aviso_usa_el_acierto_de_su_fuerza_solo_con_casos_suficientes():
     assert l["clase"] is None and l["acierto"]["de_cada_10"] == 7
 
 
-def test_aviso_en_llegadas_5b():
+def test_aviso_en_llegadas_5b(monkeypatch):
+    monkeypatch.setattr(md, "rayos_en_camino", lambda *a, **k: 3)   # tormenta con rayos en camino
     capas = {"disponible": True, "radar_timestamp": "2026-12-01T18:00:00+00:00",
              "llegada_proxima_hora": {"usado": True},
              "validacion_automatica": {"llegadas_proxima_hora": _acierto(0)},
@@ -82,3 +83,9 @@ def test_aviso_en_llegadas_5b():
     assert loc["bahia_blanca"]["llegada"]["aviso"]["clase"] == "fuerte"
     assert loc["punta_alta"]["llegada"]["aviso"]["tipo"] == "lluvia"
     assert loc["medanos"]["llegada"]["aviso"] is None
+    # Sin rayos en camino el eco fuerte es lluvia (regla del 30/11/2026), con la llegada más cercana.
+    monkeypatch.setattr(md, "rayos_en_camino", lambda *a, **k: 0)
+    av = md.llegadas_5b({"radar_timestamp": "2026-12-01T18:00:00+00:00", "localidades": {}}, capas)
+    av = av["localidades"]["bahia_blanca"]["llegada"]
+    assert av["aviso"]["tipo"] == "lluvia" and av["aviso"]["minutos_desde_ahora"] == 10
+    assert av["eta_desde_ahora_min"] is None

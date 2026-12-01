@@ -254,7 +254,8 @@ function pintarTormenta() {
     caja.classList.remove("oculto");
   } else if (min !== null && min > 2) {
     // Sin aviso único (cadena vieja): el mismo cartel corto, sin certeza medida.
-    caja.innerHTML = avisoLlegadaHtml({ tipo: "tormenta", minutos_desde_ahora: min }, loc.nombre) + `</div>`;
+    const conRayos = num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
+    caja.innerHTML = avisoLlegadaHtml({ tipo: conRayos ? "tormenta" : "lluvia", minutos_desde_ahora: min }, loc.nombre) + `</div>`;
     caja.classList.remove("oculto");
   } else if (loc.sobre_la_localidad || min !== null || loc.encima) {
     // Sin rayos cerca es lluvia, no tormenta (30/11/2026). 01/12/2026: también
