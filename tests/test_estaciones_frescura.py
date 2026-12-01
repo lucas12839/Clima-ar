@@ -39,9 +39,9 @@ class ObservationFreshnessTests(unittest.TestCase):
             {str(s["collector_id"]) for s in bcp_catalog},
             {str(k) for k in BCP_STATIONS},
         )
-        # 23/11/2026: las del SMN, Cabildo, San Eloy, Pasman y Pigüé quedaron desactivadas.
-        self.assertEqual(smn_catalog, [])
-        self.assertTrue({s["wigos_id"] for s in stations if s["network"] == "smn"} <= set(SMN_STATIONS))
+        # 01/12/2026 (bloque 1 del plan 2): solo Bahía Blanca Aero llega a tiempo.
+        self.assertEqual([s["wigos_id"] for s in smn_catalog], ["0-20000-0-87750"])
+        self.assertEqual({s["wigos_id"] for s in smn_catalog}, set(SMN_STATIONS))
         self.assertEqual(len(bcp_catalog), 10)
 
 

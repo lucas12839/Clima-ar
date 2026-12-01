@@ -211,7 +211,9 @@ def test_salud_cadena_avisa_y_tambien_dice_ok(tmp_path, monkeypatch):
     # Situación mala (la del 20/11 antes de la auditoría)
     _escribir(tmp_path, "ia/estaciones/red_observaciones_estado.json",
               {"valid_count": 7, "station_count": 14, "bcp": {"total": 9, "valid": 7},
-               "smn": {"total": 5, "valid": 0}, "estaciones_sin_datos_24h": ["PASMAN"]})
+               "smn": {"total": 5, "valid": 0}, "estaciones_sin_datos_24h": ["PASMAN"],
+               "stations": [{"name": "PASMAN", "network": "bcp", "state": "vencida", "valid": False,
+                             "observation_time": hace(3000)}]})
     _escribir(tmp_path, "ia/estaciones/observaciones/cwop_actual.json",
               {"stations": [{"observation_time": hace(120)}]})
     _escribir(tmp_path, "sazb/status.json", {"obsTime_utc": hace(30)})
@@ -222,8 +224,10 @@ def test_salud_cadena_avisa_y_tambien_dice_ok(tmp_path, monkeypatch):
     _escribir(tmp_path, "ia/resultado_final.json", "x" * 900 * 1024)
     _escribir(tmp_path, "radar/seguimiento/seguimiento_temporal.json",
               {"modo_seguimiento": "RECONSTRUCCION_HISTORICA"})
+    # Bloque 1 del plan 2: la caída se cuenta desde que la fuente dejó de servir.
     malo = sc.revisar(AHORA, latido=hace(30), previo={"siguiente_numero_tormenta": 52,
-                                                      "reconstrucciones_seguidas": 2})
+                                                      "reconstrucciones_seguidas": 2,
+                                                      "fuentes": {"PASMAN": {"sin_servir_desde_utc": hace(120)}}})
     texto = " ".join(malo["alertas"])
     for clave in ("SMN", "PASMAN", "CWOP", "latido", "volvió atrás", "erra", "pesados", "desde cero"):
         assert clave in texto, clave
