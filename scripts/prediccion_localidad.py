@@ -12,16 +12,21 @@ Este programa deja, para cada localidad, una frase que siempre está:
 
 Cómo se calcula: desde cada localidad se camina hacia atrás con el
 movimiento del radar (el mismo del nowcast en capas) cada 5 min hasta 2 h.
-El primer lugar de ese camino con eco de lluvia (>= 20 dBZ) o de tormenta
-(>= 35 dBZ) es lo que llega, y el tiempo del camino es la hora de llegada
+El primer lugar de ese camino con eco de lluvia (>= 15,6 dBZ) o de tormenta
+(>= 26,2 dBZ, escala corregida el 01/12/2026) es lo que llega, y el tiempo del camino es la hora de llegada
 (descontando el atraso del radar).
 
 "Tormenta llega en ~X min" sale solo con la llegada confirmada, con la misma
 regla de dos fuentes de las advertencias: radar al día (<= 30 min) y una
 segunda fuente sobre la tormenta (rayos a <= 15 km, tope de nube de -35 °C o
-más frío, o la alarma de estaciones aguas arriba). Y solo con anticipación:
-si llega en menos de ANTICIPACION_MIN, el aviso llegó tarde y se cuenta como
-fallo.
+más frío, o la alarma de estaciones aguas arriba SOLO si el verificador único ya
+la midió con 30 casos y más de 6 de cada 10 aciertos: hoy acierta 1 de cada 4 y
+no confirma nada). Y solo con anticipación: si llega en menos de
+ANTICIPACION_MIN, el aviso llegó tarde y se cuenta como fallo.
+
+El acierto que muestra la página sale del verificador único
+(scripts/verificador.py); el conteo propio de este programa solo ajusta la hora
+(corrimiento y margen) y recién con 30 casos.
 
 Se corrige sola: cada predicción se guarda y, cuando pasan las 2 h, se compara
 con las imágenes de radar que llegaron. Con ese error se ajustan solos el
@@ -78,12 +83,12 @@ TOPE_FRIO_C = -35.0
 SATELITE_RADIO_KM = 10.0
 ALARMA_EDAD_MAX_MIN = 15.0
 # Corrección sola de la hora de llegada.
-MARGEN_DEFECTO_MIN = 15
 MARGEN_MIN_MIN = 10
 MARGEN_MAX_MIN = 30
 CORRIMIENTO_MAX_MIN = 15
-CASOS_MIN_AJUSTE = 5
-CASOS_MIN_CONFIANZA = 10
+# Auditoría de la regla (01/12/2026): la misma regla que todo ClimaAR, 30 casos.
+CASOS_MIN_AJUSTE = 30
+CASOS_MIN_CONFIANZA = 30
 ERRORES_MAX = 40
 IMAGENES_MIN_VERIF = 8        # de las ~10-12 imágenes de 2 h
 PENDIENTES_MAX = 400
@@ -238,7 +243,8 @@ def predecir(nombre: str, puntos: list[dict[str, float]], edad: float, km_px: fl
         desde = direccion_desde(p["x"] - x0, p["y"] - y0)
         aj = ajuste.get(tipo) or {}
         minutos = p["t"] - edad + float(aj.get("corrimiento_min") or 0.0)
-        margen = int(aj.get("margen_min") or MARGEN_DEFECTO_MIN)
+        # Sin 30 casos el margen no está medido: no se muestra (auditoría 01/12/2026).
+        margen = int(aj["margen_min"]) if aj.get("margen_min") is not None else None
         return {**base, "tipo": tipo, "desde": desde,
                 "minutos": round(max(0.0, minutos), 1),
                 "llegada_utc": iso(radar_dt + timedelta(minutes=p["t"] + float(aj.get("corrimiento_min") or 0.0))),
@@ -355,7 +361,7 @@ def ajustar(acumulado: dict) -> dict[str, dict[str, Any]]:
     for tipo in ("tormenta", "lluvia", "tormenta_sin_confirmar"):
         a = acumulado.get(tipo) or _vacio()
         errs = list(a.get("errores_min") or [])
-        aj: dict[str, Any] = {"casos_hora": len(errs), "corrimiento_min": 0.0, "margen_min": MARGEN_DEFECTO_MIN,
+        aj: dict[str, Any] = {"casos_hora": len(errs), "corrimiento_min": 0.0, "margen_min": None,
                               "confianza_pct": None}
         if len(errs) >= CASOS_MIN_AJUSTE:
             corr = float(statistics.median(errs))
@@ -366,7 +372,9 @@ def ajustar(acumulado: dict) -> dict[str, dict[str, Any]]:
             aj["margen_min"] = int(max(MARGEN_MIN_MIN, min(MARGEN_MAX_MIN, 5 * math.ceil(p80 / 5.0))))
         avisos = a["aciertos"] + a["falsas_alarmas"]
         if avisos >= CASOS_MIN_CONFIANZA:
-            aj["confianza_pct"] = round(100.0 * a["aciertos"] / avisos)
+            # La que llegó antes de ANTICIPACION_MIN es un aviso tarde: se cuenta como fallo
+            # (como dice la regla escrita arriba). Antes sumaba como acierto: 70 % en vez de 41 %.
+            aj["confianza_pct"] = round(100.0 * (a["aciertos"] - a.get("tarde", 0)) / avisos)
         salida[tipo] = aj
     return salida
 
@@ -379,7 +387,8 @@ def resumen(acumulado: dict) -> dict[str, Any]:
         ant = a.get("anticipacion_min") or []
         errs = a.get("errores_min") or []
         salida[tipo] = {
-            "aciertos": a["aciertos"], "falsas_alarmas": a["falsas_alarmas"],
+            "aciertos": a["aciertos"], "a_tiempo": a["aciertos"] - a.get("tarde", 0),
+            "falsas_alarmas": a["falsas_alarmas"],
             "sin_aviso": a["sin_aviso"], "tarde": a["tarde"],
             "falsas_alarmas_pct": round(100.0 * a["falsas_alarmas"] / avisos, 1) if avisos else None,
             "error_mediano_min": round(statistics.median(errs), 1) if errs else None,

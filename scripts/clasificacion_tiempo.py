@@ -75,8 +75,10 @@ RAYO_CERCA_KM = 30.0
 LLEGADA_MAX_MIN = 60.0
 
 # Mediciones de estaciones en Bahía Blanca (no son estimaciones: suben el nivel).
-RAFAGA_FUERTE_KMH = 70.0
-VIENTO_FUERTE_KMH = 50.0
+# Auditoría de la regla (01/12/2026): los mismos cortes que la escala de viento de la
+# tarjeta (indices_fenomenos): ráfaga fuerte 70 km/h, viento medio fuerte 45 (antes 50 acá).
+RAFAGA_FUERTE_KMH = fen.VIENTO_FUERTE_KMH
+VIENTO_FUERTE_KMH = fen.VIENTO_MEDIO_FUERTE_KMH
 LLUVIA_MEDIDA_1H_MM = fen.LLUVIA_SEVERA_1H_MM
 LLUVIA_MEDIDA_3H_MM = fen.LLUVIA_SEVERA_3H_MM
 

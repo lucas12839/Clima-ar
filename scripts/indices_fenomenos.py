@@ -6,8 +6,10 @@ igual para todos (decisión de Lucas, 23/11/2026): 1 débil (se nota, sin impact
 2 moderado (molestias), 3 fuerte (precaución, daños menores), 4 severo (peligroso).
 El 0 no es un nivel: quiere decir que el fenómeno no está.
 
-  lluvia     1 débil (< 3 mm/h) · 2 moderada (3-12) · 3 fuerte (12-50) · 4 severa
-             (>= 50 mm/h, o 30 mm en 1 h, o 50 mm en 3 h: riesgo de anegamientos)
+  lluvia     escala del SMN (30/11/2026): 1 débil (< 2 mm/h) · 2 moderada (2-15) ·
+             3 fuerte (>= 15 mm/h, o 30 mm en 1 h, 50 en 3 h o 70 en 6 h) · 4 severa
+             (60 mm en 1 h, 100 en 3 h o 125 en 6 h: riesgo de anegamientos).
+             60 mm/h o más en un instante es "torrencial" (detalle, no sube a severa).
   viento     ráfaga 1 débil 30-49 · 2 moderado 50-69 · 3 fuerte 70-89 · 4 severo >= 90 km/h
              (sostenido >= 45 km/h: fuerte). 3 = alerta amarilla del SMN; 4 = estándar
              internacional de tormenta severa.
