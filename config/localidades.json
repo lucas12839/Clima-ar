@@ -1,11 +1,15 @@
 {
   "version": "1.0.0",
   "descripcion": "Localidades de la región que ClimaAR analiza por separado (decisión de Lucas, 19/11/2026). Coordenadas: punto oficial de la localidad en BAHRA (INDEC/IGN), revisadas el 30/11/2026; Ingeniero White no figura aparte en BAHRA (es parte de Bahía Blanca) y queda en el centro de White; radio = zona que se considera 'sobre la localidad'.",
+  "estaciones_lluvia": "01/12/2026 (Lucas): la lluvia medida de una localidad sale solo de los pluviómetros que están DENTRO de ella (la periferia no la representa: el aeropuerto no es la lluvia de Bahía; Grünbein sí, es un barrio de la ciudad). Sin pluviómetro propio, la lluvia es la del radar. El viento medido de ahora sale de las estaciones de adentro (estaciones_viento); las de afuera sirven para avisar que viene algo (alarma \"ya llega\"). Una localidad sin estación propia usa la más cercana a 15 km o menos.",
   "localidades": [
-    {"id": "bahia_blanca", "nombre": "Bahía Blanca", "lat": -38.7176, "lon": -62.2654, "radio_km": 10.0},
+    {"id": "bahia_blanca", "nombre": "Bahía Blanca", "lat": -38.7176, "lon": -62.2654, "radio_km": 10.0,
+     "estaciones_lluvia": ["BAHIA BLANCA CENTRO", "BAHIA BLANCA NOROESTE (CWOP)", "GRUMBEIN"],
+     "estaciones_viento": ["BAHIA BLANCA CENTRO", "BAHIA BLANCA NOROESTE (CWOP)", "GRUMBEIN"]},
     {"id": "ingeniero_white", "nombre": "Ingeniero White", "lat": -38.7840, "lon": -62.2650, "radio_km": 4.0},
     {"id": "general_cerri", "nombre": "General Daniel Cerri", "lat": -38.7194, "lon": -62.3953, "radio_km": 4.0},
-    {"id": "punta_alta", "nombre": "Punta Alta", "lat": -38.8805, "lon": -62.0750, "radio_km": 6.0},
+    {"id": "punta_alta", "nombre": "Punta Alta", "lat": -38.8805, "lon": -62.0750, "radio_km": 6.0,
+     "estaciones_lluvia": ["PUNTA ALTA"], "estaciones_viento": ["PUNTA ALTA"]},
     {"id": "tornquist", "nombre": "Tornquist", "lat": -38.1013, "lon": -62.2230, "radio_km": 4.0},
     {"id": "medanos", "nombre": "Médanos", "lat": -38.8293, "lon": -62.6933, "radio_km": 4.0},
     {"id": "sierra_de_la_ventana", "nombre": "Sierra de la Ventana", "lat": -38.1312, "lon": -61.8000, "radio_km": 4.0}

@@ -358,8 +358,54 @@ LOCALIDADES = Path(__file__).resolve().parents[2] / "config" / "localidades.json
 NO_REPRESENTAN_LOCALIDADES = {"SIERRAS GRANDES"}
 
 
+CAMPOS_LLUVIA = ("lluvia_1h_mm", "lluvia_3h_mm", "lluvia_hoy_mm")
+
+
+def pluviometros_propios(loc: dict) -> set[str]:
+    """Pluviómetros que están DENTRO de la localidad (config/localidades.json,
+    "estaciones_lluvia"). Regla de Lucas (01/12/2026): la lluvia de una localidad
+    se mide adentro; la periferia no la representa. Sin lista, ninguno."""
+    return {str(n) for n in (loc.get("estaciones_lluvia") or [])}
+
+
+def solo_lluvia_propia(estaciones: list[dict], propios: set[str]) -> list[dict]:
+    """Las mismas estaciones (el viento y la temperatura siguen), pero la lluvia
+    solo de los pluviómetros propios."""
+    return [e if e.get("nombre") in propios else dict(e, **{c: None for c in CAMPOS_LLUVIA})
+            for e in estaciones]
+
+
+CAMPOS_VIENTO = ("viento_kmh", "rafaga_kmh")
+
+
+def anemometros_propios(loc: dict) -> set[str] | None:
+    """Estaciones de viento DENTRO de la localidad ("estaciones_viento"). Regla de
+    Lucas (01/12/2026): el viento medido de ahora es el de adentro; las de afuera
+    avisan que viene algo (alarma_llegada.py). None = sin estación propia: se usa
+    la más cercana a 15 km o menos (no hay otra medición)."""
+    lista = loc.get("estaciones_viento")
+    return {str(n) for n in lista} if lista else None
+
+
+def solo_viento_propio(estaciones: list[dict], propios: set[str] | None) -> list[dict]:
+    """Si la estación propia no tiene viento usable (falla, anemómetro trabado o
+    atrasada), se usa la más cercana como si no tuviera: mejor que nada."""
+    if propios is None or not any(e.get("nombre") in propios and e.get("viento_kmh") is not None
+                                  for e in estaciones):
+        return estaciones
+    return [e if e.get("nombre") in propios else dict(e, **{c: None for c in CAMPOS_VIENTO})
+            for e in estaciones]
+
+
+def solo_lo_propio(estaciones: list[dict], loc: dict) -> list[dict]:
+    """Lluvia de los pluviómetros de adentro y viento de los anemómetros de adentro."""
+    return solo_viento_propio(solo_lluvia_propia(estaciones, pluviometros_propios(loc)),
+                              anemometros_propios(loc))
+
+
 def por_localidad(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str, dict]:
-    """Estaciones a <= 15 km de cada localidad (las demás no la representan)."""
+    """Estaciones a <= 15 km de cada localidad (las demás no la representan).
+    La lluvia, solo de los pluviómetros de adentro de la localidad."""
     estaciones = [e for e in estaciones if e["nombre"] not in NO_REPRESENTAN_LOCALIDADES]
     try:
         locs = json.loads(path.read_text(encoding="utf-8")).get("localidades") or []
@@ -367,11 +413,11 @@ def por_localidad(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str,
         return {}
     salida = {}
     for loc in locs:
-        cerca = [
+        cerca = solo_lo_propio([
             e for e in estaciones
             if e.get("lat") is not None
             and distancia_km(e["lat"], e["lon"], loc["lat"], loc["lon"]) <= RADIO_LOCALIDAD_KM
-        ]
+        ], loc)
         if cerca:
             salida[loc["id"]] = dict(resumir(cerca), nombres=[e["nombre"] for e in cerca])
     return salida
@@ -384,6 +430,8 @@ def por_localidad(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str,
 TRABADO_HORAS = 4.0
 TRABADO_MIN_MEDICIONES = 12
 TRABADO_OTRAS_KMH = 15.0
+TRABADO_MAX_KMH = 3.0
+TRABADO_FRACCION = 0.9
 
 
 def vientos_trabados(historial: dict[str, list[dict]], ahora: datetime) -> list[str]:
@@ -396,7 +444,11 @@ def vientos_trabados(historial: dict[str, list[dict]], ahora: datetime) -> list[
     vientos = {n: ventana(s) for n, s in historial.items()}
     trabados = []
     for n, vals in vientos.items():
-        if len(vals) < TRABADO_MIN_MEDICIONES or any(v > 0 for v in vals):
+        # 01/12/2026: Punta Alta marcó 0 en 51 de 52 mediciones y un 1 suelto: con
+        # "todas en 0" no se detectaba. Trabado = casi todas (>= 90 %) en 0-1 km/h
+        # y ninguna de más de 3, con viento de verdad en otra estación.
+        if (len(vals) < TRABADO_MIN_MEDICIONES or max(vals) > TRABADO_MAX_KMH
+                or sum(v <= 1.0 for v in vals) < TRABADO_FRACCION * len(vals)):
             continue
         if any(max(o) >= TRABADO_OTRAS_KMH for m, o in vientos.items() if m != n and o):
             trabados.append(n)
@@ -532,6 +584,7 @@ def tiempo_ahora(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str, 
              if e.get("lat") is not None),
             key=lambda x: x[0])
         cerca = [(d, e) for d, e in cerca if d <= RADIO_LOCALIDAD_KM]
+        cerca = list(zip([d for d, _ in cerca], solo_lo_propio([e for _, e in cerca], loc)))
         datos: dict[str, Any] = {}
 
         def dato(campo, clave, max_km):
@@ -599,6 +652,12 @@ def main(ahora: datetime | None = None) -> int:
             e = dict(e, lluvia_1h_mm=None, lluvia_3h_mm=None, lluvia_hoy_mm=None)
         aptas.append(e)
     bahia = [e for e in aptas if (e["distancia_bahia_km"] or 999) <= RADIO_BAHIA_KM]
+    try:
+        loc_bahia = next(l for l in json.loads(LOCALIDADES.read_text(encoding="utf-8")).get("localidades") or []
+                         if l.get("id") == "bahia_blanca")
+    except Exception:
+        loc_bahia = {}
+    bahia = solo_lo_propio(bahia, loc_bahia)
     salida = {
         "version": "1.1.0",
         "generado_utc": ahora.isoformat(),

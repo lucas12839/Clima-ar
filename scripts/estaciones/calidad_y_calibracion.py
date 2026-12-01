@@ -190,6 +190,42 @@ def calcular_factor(registro: list[dict]) -> dict[str, Any]:
     return salida
 
 
+# Ajuste en vivo por localidad (01/12/2026, decisión de Lucas: la lluvia de una
+# localidad se mide con los pluviómetros de ADENTRO, config/localidades.json
+# "estaciones_lluvia"). Con las horas alineadas de las últimas 3 h: lo medido
+# dividido lo que calculó el radar sin corregir sobre esas mismas estaciones.
+# Corrige el radar sobre la localidad (lluvia que cae y que llega). Sin pluviómetro
+# propio no hay ajuste (Tornquist, Médanos...): queda el factor general.
+AJUSTE = CAL / "ajuste_localidades.json"
+LOCALIDADES = BASE / "config/localidades.json"
+AJUSTE_HORAS = 3
+AJUSTE_LLUVIA_MIN_MM = 1.0       # lo medido o lo del radar tiene que llegar a 1 mm
+AJUSTE_RADAR_MIN_MM = 0.3        # con menos, dividir no tiene sentido
+AJUSTE_MIN, AJUSTE_MAX = 0.25, 10.0
+
+
+def ajuste_localidades(registro: list[dict], ahora: datetime, locs: list[dict]) -> dict[str, Any]:
+    desde = ahora - timedelta(hours=AJUSTE_HORAS)
+    salida = {}
+    for loc in locs:
+        propios = set(loc.get("estaciones_lluvia") or [])
+        if not propios:
+            continue
+        filas = [r for r in registro if r.get("estacion") in propios and r.get("confiable")
+                 and r.get("ventana") == "alineada" and desde < (parse(r.get("hora")) or desde) <= ahora]
+        est = sum(r["estacion_mm"] for r in filas)
+        rad = sum(r["radar_mm"] for r in filas)
+        item = {"estaciones": sorted(propios), "horas": len({r["hora"] for r in filas}),
+                "estacion_mm": round(est, 1), "radar_mm": round(rad, 1), "factor": None}
+        if filas and max(est, rad) >= AJUSTE_LLUVIA_MIN_MM and rad >= AJUSTE_RADAR_MIN_MM:
+            ultima = max(parse(r["hora"]) for r in filas)
+            item.update(factor=round(min(max(est / rad, AJUSTE_MIN), AJUSTE_MAX), 2),
+                        ultima_hora_utc=iso(ultima),
+                        valido_hasta_utc=iso(ultima + timedelta(hours=AJUSTE_HORAS)))
+        salida[loc["id"]] = item
+    return salida
+
+
 def lluvia_entre(serie: list[dict], desde: datetime, hasta: datetime) -> float | None:
     """Lluvia medida por la estación entre dos horas (acumulado diario que se
     reinicia a la medianoche local). None si la estación no tiene datos cerca
@@ -325,6 +361,12 @@ def main(ahora: datetime | None = None) -> int:
     factor_auto = calcular_factor(registro)
     factor_auto.update({"actualizado_utc": iso(ahora), "factor_en_uso": factor})
 
+    try:
+        locs = json.loads(LOCALIDADES.read_text(encoding="utf-8")).get("localidades") or []
+    except Exception:
+        locs = []
+    escribir(AJUSTE, {"version": "1.0.0", "actualizado_utc": iso(ahora), "horas": AJUSTE_HORAS,
+                      "localidades": ajuste_localidades(registro, ahora, locs)})
     escribir(CALIDAD, {"version": "1.0.0", "actualizado_utc": iso(ahora), "estaciones": estados})
     escribir_compacto(REGISTRO, registro)
     escribir(FACTOR, factor_auto)

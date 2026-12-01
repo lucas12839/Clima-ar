@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -100,14 +100,39 @@ def _factor_actual() -> float:
     return _FACTOR["factor"]
 
 
-def mm_h(dbz: np.ndarray, corregir: bool = True) -> np.ndarray:
-    """Marshall-Palmer vectorizado con tope de granizo y corrección del radar crudo."""
+def mm_h(dbz: np.ndarray, corregir: bool = True, factor: float | None = None) -> np.ndarray:
+    """Marshall-Palmer vectorizado con tope de granizo y corrección del radar crudo.
+    factor: el de los pluviómetros de la localidad (ajuste en vivo); si no hay, el general."""
     d = np.nan_to_num(np.asarray(dbz, dtype=np.float64), nan=0.0)
     d = np.minimum(d, DBZ_TOPE_LLUVIA)
     r = (10 ** (dbz_para_lluvia(d) / 10.0) / 200.0) ** (1 / 1.6)
     if corregir:
-        r = r * _factor_actual()
+        r = r * (factor if factor is not None else _factor_actual())
     return np.where(d >= 12.03, r, 0.0)   # 15 en la escala vieja (01/12/2026)
+
+
+# Ajuste en vivo con los pluviómetros de adentro de cada localidad (01/12/2026): lo
+# calcula estaciones/calidad_y_calibracion.py con las últimas horas de lluvia (estación
+# contra radar en el mismo punto y la misma hora). La noche del 30/11 al 01/12 el radar
+# calculó 1,6 mm donde Bahía Noroeste midió 14,2: un solo factor para toda la región
+# (0,4) no sirve cerca del radar. Vence solo (valido_hasta_utc): la edad se mira al usarlo.
+AJUSTE_LOCALIDADES = ROOT / "data" / "ia" / "calibracion" / "ajuste_localidades.json"
+_AJUSTE: dict[str, Any] | None = None
+
+
+def factor_localidad(loc_id: str, ahora: datetime | None = None) -> float | None:
+    global _AJUSTE
+    if _AJUSTE is None:
+        try:
+            _AJUSTE = json.loads(AJUSTE_LOCALIDADES.read_text(encoding="utf-8")).get("localidades") or {}
+        except Exception:
+            _AJUSTE = {}
+    item = _AJUSTE.get(loc_id) or {}
+    hasta = _parse(item.get("valido_hasta_utc"))
+    ahora = ahora or datetime.now(timezone.utc)
+    if item.get("factor") is None or hasta is None or ahora > hasta:
+        return None
+    return float(item["factor"])
 
 
 def _pico(valores: np.ndarray) -> float:
@@ -121,13 +146,16 @@ def observar(campo: np.ndarray, localidades: list[dict]) -> dict[str, dict[str, 
     salida = {}
     for loc_id, (zona, _, _) in _zonas(campo.shape, localidades).items():
         vals = np.nan_to_num(campo[zona], nan=0.0)
+        f_loc = factor_localidad(loc_id)
         salida[loc_id] = {
             "dbz_pico": round(_pico(vals), 1),
             "dbz_p75": round(float(np.percentile(vals, 75)) if vals.size else 0.0, 1),
-            "mm_h_medio": round(float(mm_h(vals).mean()) if vals.size else 0.0, 2),
+            "mm_h_medio": round(float(mm_h(vals, factor=f_loc).mean()) if vals.size else 0.0, 2),
             "mm_h_sin_corregir": round(float(mm_h(vals, corregir=False).mean()) if vals.size else 0.0, 2),
             "cobertura_eco_pct": round(float((vals >= nf.UMBRAL_ECO_DBZ).mean() * 100.0) if vals.size else 0.0, 1),
         }
+        if f_loc is not None:
+            salida[loc_id]["factor_pluviometros"] = round(f_loc, 2)
     return salida
 
 
