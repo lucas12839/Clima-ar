@@ -794,6 +794,12 @@ jobs:
           # Falla segura: el script nunca corta el ciclo. Se corrige solo con lo verificado.
           timeout 120 python scripts/prediccion_localidad.py || echo "AVISO: predicción por localidad no disponible en este ciclo"
 
+      - name: Registro de los avisos que se ven (medidor de anticipación, plan 2 bloque 2)
+        run: |
+          # Guarda lo que la página muestra sobre lo que se acerca, con la hora en que se
+          # pudo ver. Lo compara el medidor (climaar-calibracion.yml). Nunca corta el ciclo.
+          timeout 30 python scripts/registro_avisos.py || echo "AVISO: registro de avisos no disponible en este ciclo"
+
       - name: Puntaje de gravedad contra lo medido e informe mensual de aciertos (en paralelo)
         run: |
           set -euo pipefail

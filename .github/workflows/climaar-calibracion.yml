@@ -24,7 +24,7 @@ concurrency:
 jobs:
   calibrar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +42,14 @@ jobs:
           set -euo pipefail
           python scripts/estaciones/calibracion_smn.py --dias 4
           test -s data/ia/calibracion/factor_lluvia_smn.json
+      - name: Medidor de anticipación real y tabla de herramientas (plan 2, bloques 2 y 3)
+        run: |
+          # Lo que se vio en la página contra lo que llegó, y el seguimiento y el modelo
+          # contra lo medido. Nunca corta: si falla, queda la medición anterior.
+          timeout 1500 python herramientas/medidor_anticipacion.py --vivo --salida data/ia/medidor/vivo.json \
+            || echo "::warning::No se pudo medir la anticipación en vivo."
+          timeout 300 python herramientas/medir_tabla.py \
+            || echo "::warning::No se pudo medir la tabla de herramientas."
       - name: Publicar con rebase y reintentos
         shell: bash
         run: |
@@ -49,6 +57,7 @@ jobs:
           git config user.name "climaar-bot"
           git config user.email "bot@climaar.local"
           git add data/ia/calibracion/registro_smn.json data/ia/calibracion/factor_lluvia_smn.json
+          git add data/ia/medidor/vivo.json data/ia/medidor/tabla.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No hay cambios para publicar."
             exit 0
