@@ -9,16 +9,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: {fetch-depth: 1}
-      - name: Variables del SMN Bahía Aero
-        run: |
-          curl -s -m 30 "https://w2b.smn.gov.ar/oapi/collections/urn%3Awmo%3Amd%3Aar-smn%3Aslt0ci/items?f=json&wigos_station_identifier=0-20000-0-87750&limit=100&sortby=-reportTime" > b.json
-          python3 - <<'PY'
-          import json
-          d=json.load(open("b.json"))
-          for f in d["features"][:60]:
-              p=f["properties"]; print(p.get("reportTime"), p.get("phenomenonTime"), p.get("name"), p.get("value"), p.get("units"))
-          PY
-      - name: Colector actual tal cual
+      - name: Estaciones BCP apagadas
         run: |
           pip install -q requests
-          python scripts/estaciones/colector_smn_synop.py
+          python3 - <<'PY'
+          import sys; sys.path.insert(0,"scripts/estaciones")
+          import colector_bcp as c
+          for sid,n in [(2,"CABILDO"),(11,"PIGUE"),(17,"SAN ELOY"),(83,"PASMAN"),(97,"SIERRAS GRANDES"),(3,"LA VITICOLA"),(81,"PUAN")]:
+              try:
+                  r=c.collect(sid,n); print(n, r.get("estado"), r.get("observation_time"), r.get("edad_minutos"))
+              except Exception as e: print(n,"error",e)
+          PY
