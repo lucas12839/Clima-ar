@@ -4,12 +4,26 @@ import clasificacion_tiempo as ct
 import indices_fenomenos as fen
 
 
+# 01/12/2026: la escala de dBZ se corrigió (decodificador_rma10_dbz.py). Los
+# valores de estas pruebas están escritos en la escala vieja; V() los pasa a
+# la corregida, así cada prueba sigue probando lo mismo.
+from decodificador_rma10_dbz import escala_vieja_a_dbz as _V  # noqa: E402
+
+
+def V(x):
+    return None if x is None else _V(float(x))
+
+
+def _convertir(d):
+    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) else v) for k, v in d.items()}
+
+
 def radar(**kw):
     datos = dict(disponible=True, dbz_ciudad=0.0, dbz_30km=0.0, dbz_llegada=None,
                  eta_llegada_min=None, velocidad_kmh=None, coherencia=None,
                  minutos_lluvia_intensa=0.0, lluvia_3h_mm=0.0, lluvia_6h_mm=0.0)
     datos.update(kw)
-    return datos
+    return _convertir(datos)
 
 
 class CombinacionesTest(unittest.TestCase):
@@ -170,7 +184,7 @@ class IntegracionTest(unittest.TestCase):
                      distancia_region_km=None, velocidad_kmh=None, coherencia=None,
                      minutos_lluvia_intensa=0.0)
         datos.update(kw)
-        return ct.clasificar(**datos)
+        return ct.clasificar(**_convertir(datos))
 
     def test_clasificar_incluye_fenomenos(self):
         r = self.base(dbz_ciudad=25, superficie={"rafaga_max_kmh": 75})
@@ -222,7 +236,7 @@ class SateliteTest(unittest.TestCase):
             self.assertEqual(r["fenomenos"]["lluvia"]["grado"], 0)
 
     def test_sin_radar_usa_el_radar_viejo_movido(self):
-        mov = {"dbz_p75": 38, "mm_h_medio": 6.0, "edad_min": 55}
+        mov = {"dbz_p75": V(38), "mm_h_medio": 6.0, "edad_min": 55}
         r = fen.evaluar(radar={"disponible": False, "movido": mov})
         self.assertGreaterEqual(r["fenomenos"]["lluvia"]["grado"], 1)
         self.assertEqual(r["fenomenos"]["lluvia"]["fuente"], "radar_movido")
@@ -309,7 +323,7 @@ class ConfiabilidadTest(unittest.TestCase):
 class GranizoConfirmacionTests(unittest.TestCase):
     """19/11 23:20: 56 dBZ, CAPE 0, tope -37 °C y casi sin rayos -> no "probable"."""
 
-    RADAR = {"dbz_ciudad": 10.0, "dbz_llegada": 56.0, "eta_llegada_min": 8.4, "velocidad_kmh": 20.0,
+    RADAR = {"dbz_ciudad": V(10.0), "dbz_llegada": V(56.0), "eta_llegada_min": 8.4, "velocidad_kmh": 20.0,
              "coherencia": 0.9}
 
     def test_solo_radar_baja_un_grado(self):

@@ -5,7 +5,7 @@ usando el PNG crudo de SINARAME sin ningún cambio.
 
 Pasos:
   1. Índice de la paleta RMA10 -> dBZ (misma fórmula que
-     scripts/decodificador_rma10_dbz.py: índices 64..207 = -15..75 dBZ).
+     scripts/decodificador_rma10_dbz.py, escala corregida el 01/12/2026).
   2. Se sacan los falsos ecos fijos (config/clutter_rma10.png), los ecos
      por debajo de la lluvia débil y los píxeles sueltos.
   3. Se agranda al doble con suavizado leve: los núcleos fuertes no se
@@ -22,10 +22,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-INDICE_MIN = 64
-INDICE_MAX = 207
-DBZ_MIN = -15.0
-DBZ_MAX = 75.0
+import sys as _sys
+
+_sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+# Una sola escala para toda la estructura (corregida el 01/12/2026).
+from decodificador_rma10_dbz import (  # noqa: E402
+    DBZ_MAX, DBZ_MIN, INDICE_ECO_MIN as INDICE_MIN, PALETTE_INDEX_MAX as INDICE_MAX,
+    indices_a_dbz,
+)
 
 # Anclas de la paleta RMA10 validada (decodificador_rma10_dbz.py).
 ANCLAS = {
@@ -46,23 +50,26 @@ LAT_SUR = RADAR_LAT - RADIO_KM / 110.574
 LON_OESTE = RADAR_LON - RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
 LON_ESTE = RADAR_LON + RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
 
-UMBRAL_VISIBLE_DBZ = 10.0   # desde lluvia débil / llovizna
+# 01/12/2026: con la escala de dBZ corregida, los cortes y colores del mapa son
+# los mismos píxeles de antes con su valor real (antes 10 / 20 / 27 / 35 / 40 /
+# 45 / 50 / 57 / 62 / 68 dBZ): el mapa se ve igual, solo cambian los números.
+UMBRAL_VISIBLE_DBZ = 8.5    # desde lluvia débil / llovizna
 ESCALA = 2                  # 512 -> 1024 px
 
 # dBZ, (R, G, B, opacidad 0-255)
 COLORES = [
     # 01/12/2026: azules más fuertes (pedido de Lucas): la lluvia débil y
     # moderada casi no se veía sobre el mapa oscuro.
-    (10.0, (90, 190, 255, 175)),
-    (20.0, (20, 120, 255, 215)),
-    (27.0, (25, 190, 110, 220)),
-    (35.0, (40, 200, 40, 210)),
-    (40.0, (255, 230, 40, 220)),
-    (45.0, (255, 160, 20, 228)),
-    (50.0, (245, 50, 30, 236)),
-    (57.0, (190, 20, 60, 240)),
-    (62.0, (210, 40, 220, 245)),
-    (68.0, (255, 255, 255, 250)),
+    (8.5, (90, 190, 255, 175)),
+    (15.6, (20, 120, 255, 215)),
+    (20.5, (25, 190, 110, 220)),
+    (26.2, (40, 200, 40, 210)),
+    (29.7, (255, 230, 40, 220)),
+    (33.3, (255, 160, 20, 228)),
+    (36.8, (245, 50, 30, 236)),
+    (41.8, (190, 20, 60, 240)),
+    (45.3, (210, 40, 220, 245)),
+    (49.5, (255, 255, 255, 250)),
 ]
 
 
@@ -79,17 +86,7 @@ def _paleta_valida(img: Image.Image) -> bool:
 def decodificar(img: Image.Image) -> np.ndarray | None:
     if not _paleta_valida(img):
         return None
-    idx = np.asarray(img, dtype=np.int16)
-    tr = img.info.get("transparency")
-    dbz = DBZ_MIN + (np.clip(idx, INDICE_MIN, INDICE_MAX) - INDICE_MIN) / (
-        INDICE_MAX - INDICE_MIN
-    ) * (DBZ_MAX - DBZ_MIN)
-    sin_eco = idx < INDICE_MIN
-    if isinstance(tr, int):
-        sin_eco |= idx == tr
-    dbz = dbz.astype(np.float32)
-    dbz[sin_eco] = np.nan
-    return dbz
+    return indices_a_dbz(np.asarray(img, dtype=np.int16), img.info.get("transparency"))
 
 
 def _mascara_clutter(path: Path | None, shape) -> np.ndarray:
@@ -158,7 +155,7 @@ def suavizar(campo: np.ndarray) -> np.ndarray:
     cob = cv2.resize(peso, (w * ESCALA, h * ESCALA), interpolation=cv2.INTER_LINEAR)
     # Los núcleos fuertes conservan su valor máximo real.
     crudo = cv2.resize(campo, (w * ESCALA, h * ESCALA), interpolation=cv2.INTER_NEAREST)
-    fuerte = crudo >= 35.0
+    fuerte = crudo >= 26.2   # 35 en la escala vieja: los mismos píxeles
     grande[fuerte] = np.maximum(grande[fuerte], crudo[fuerte])
     grande[cob < 0.22] = 0.0
     return grande

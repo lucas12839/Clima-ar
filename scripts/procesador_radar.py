@@ -77,7 +77,7 @@ C13_RADAR = Path(tempfile.gettempdir()) / "climaar_c13_radar.npz"
 # Sin satélite no se descarta nada: la textura salpicada, la cercanía al
 # radar y la noche solo bajan la confianza del núcleo (ECO_DUDOSO).
 ECO_TOPE_TIBIO_C = -5.0
-ECO_DBZ_MIN_DESCARTE = 20.0
+ECO_DBZ_MIN_DESCARTE = 15.57
 ECO_TOPE_PROTEGE_C = -20.0       # nube de tormenta en alguna parte de la mancha: se deja entera
 ECO_RAYOS_KM = 15.0
 ECO_RAYOS_ANTES_MIN = 20.0
@@ -91,7 +91,7 @@ DESCARTADOS_HORAS = 3.0
 # 30/11 (5054 celdas): con 4 o más indicios cae el 77 % de los falsos y el
 # 8 % de los reales, por eso solo baja la confianza y no descarta.
 TEXTURA_RADIO_PX = 9
-TEXTURA_TDBZ = 60.0          # diferencia al cuadrado entre píxeles vecinos (dBZ²)
+TEXTURA_TDBZ = 30.07  # 60 dBZ² en la escala vieja (01/12/2026)          # diferencia al cuadrado entre píxeles vecinos (dBZ²)
 TEXTURA_COBERTURA = 0.60     # fracción del círculo de 8 km con eco
 TEXTURA_AISLADOS = 0.04      # fracción de píxeles con eco casi sin vecinos
 TEXTURA_DIST_KM = 110.0

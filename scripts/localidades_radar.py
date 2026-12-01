@@ -25,6 +25,7 @@ import numpy as np
 
 import nowcast_flujo_optico as nf
 from scripts.rma10_features import latlon_to_pixel
+from decodificador_rma10_dbz import dbz_para_lluvia, escala_vieja_a_dbz  # escala corregida 01/12/2026
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "localidades.json"
@@ -40,8 +41,8 @@ ALCANCE_KM = 240.0
 HISTORIAL_HORAS = 8
 RADIO_MIN_KM = 3.0          # el radar tiene ~0,94 km/píxel: menos no es representativo
 MIN_PIXELES = 3
-LLUVIA_INTENSA_DBZ = 40.0
-DBZ_TOPE_LLUVIA = 53.0       # por encima suele ser granizo: no suma lluvia
+LLUVIA_INTENSA_DBZ = 29.73
+DBZ_TOPE_LLUVIA = 38.93       # por encima suele ser granizo: no suma lluvia
 ECO_LLEGADA_DBZ = nf.UMBRAL_TORMENTA_DBZ
 ECO_FUERTE_DBZ = nf.UMBRAL_FUERTE_DBZ
 ENTORNO_KM = 20.0
@@ -103,10 +104,10 @@ def mm_h(dbz: np.ndarray, corregir: bool = True) -> np.ndarray:
     """Marshall-Palmer vectorizado con tope de granizo y corrección del radar crudo."""
     d = np.nan_to_num(np.asarray(dbz, dtype=np.float64), nan=0.0)
     d = np.minimum(d, DBZ_TOPE_LLUVIA)
-    r = (10 ** (d / 10.0) / 200.0) ** (1 / 1.6)
+    r = (10 ** (dbz_para_lluvia(d) / 10.0) / 200.0) ** (1 / 1.6)
     if corregir:
         r = r * _factor_actual()
-    return np.where(d >= 15.0, r, 0.0)
+    return np.where(d >= 12.03, r, 0.0)   # 15 en la escala vieja (01/12/2026)
 
 
 def _pico(valores: np.ndarray) -> float:
@@ -201,14 +202,22 @@ def acumulados(dt: datetime, obs: dict[str, dict], path: Path = HISTORIAL) -> di
         datos = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     except Exception:
         datos = []
-    registros = {r["utc"]: r["loc"] for r in datos if isinstance(r, dict) and "utc" in r and "loc" in r}
+    # 01/12/2026: el dBZ (posición 1) de los registros de antes de corregir la
+    # escala (sin "e": 2) se pasa a la corregida al leerlos.
+    def _escala(reg):
+        if reg.get("e") == 2:
+            return reg["loc"]
+        return {k: ([v[0], round(escala_vieja_a_dbz(v[1]), 1) if v[1] else v[1], *v[2:]]
+                    if isinstance(v, list) and len(v) > 1 else v) for k, v in reg["loc"].items()}
+
+    registros = {r["utc"]: _escala(r) for r in datos if isinstance(r, dict) and "utc" in r and "loc" in r}
     registros[nf.iso(dt)] = {k: [v["mm_h_medio"], v["dbz_p75"], v.get("mm_h_sin_corregir", v["mm_h_medio"])]
                              for k, v in obs.items()}
     limite = dt - timedelta(hours=HISTORIAL_HORAS)
     ordenados = sorted((t, v) for t, v in ((_parse(k), v) for k, v in registros.items()) if t is not None)
     ordenados = [(t, v) for t, v in ordenados if limite <= t <= dt]
     try:
-        nf.escribir_json_atomico_lista(path, [{"utc": nf.iso(t), "loc": v} for t, v in ordenados])
+        nf.escribir_json_atomico_lista(path, [{"utc": nf.iso(t), "loc": v, "e": 2} for t, v in ordenados])
     except Exception as exc:
         print(f"AVISO: no se pudo guardar el historial por localidad: {exc}")
 

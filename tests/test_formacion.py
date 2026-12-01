@@ -157,15 +157,15 @@ def test_ciclo_completo_aviso_seguimiento_y_ventaja():
     # Ciclo 2: sigue creciendo, ahora con eco débil: inminente.
     f2 = FRAME + timedelta(minutes=10)
     s2 = af.calcular(_goes(f2, [_objeto(lat=LAT0 - 0.03, enf=14.0, tope=-23.0)]), _radar(f2), f2, METEO, s1,
-                     _con_eco(LAT0 - 0.03, LON0, 28.0), None, LOCS)
+                     _con_eco(LAT0 - 0.03, LON0, 21.23), None, LOCS)
     o2 = s2["objetos"][0]
     assert o2["seguimiento_id"] == o["seguimiento_id"]
     assert o2["calificacion"]["grado"] == 3 and "eco_debil_en_radar" in o2["calificacion"]["confirmaciones"]
 
     # Ciclo 3: la nube ya no se enfría (madura) y el radar ve 45 dBZ y un núcleo nuevo.
     f3 = f2 + timedelta(minutes=10)
-    s3 = af.calcular(_goes(f3, []), _radar(f3, [(7, LAT0 - 0.05, LON0, 45.0)]), f3, METEO, s2,
-                     _con_eco(LAT0 - 0.05, LON0, 45.0), None, LOCS)
+    s3 = af.calcular(_goes(f3, []), _radar(f3, [(7, LAT0 - 0.05, LON0, 33.27)]), f3, METEO, s2,
+                     _con_eco(LAT0 - 0.05, LON0, 33.27), None, LOCS)
     llegada = [e for e in s3["eventos"] if e["tipo"] == "llego_eco"][0]
     assert llegada["id"] == o["seguimiento_id"] and llegada["track_id_radar"] == 7
     assert llegada["ventaja_min"] == pytest.approx(22.0)   # primer aviso 17:58 -> radar 18:20
@@ -175,24 +175,24 @@ def test_ciclo_completo_aviso_seguimiento_y_ventaja():
     assert s3["resumen"]["tormentas_nuevas_con_aviso"] == 1
 
     # Repetir el ciclo 3 para la misma imagen da lo mismo (no se pierde la llegada).
-    s3b = af.calcular(_goes(f3, []), _radar(f3, [(7, LAT0 - 0.05, LON0, 45.0)]), f3, METEO, s3,
-                      _con_eco(LAT0 - 0.05, LON0, 45.0), None, LOCS)
+    s3b = af.calcular(_goes(f3, []), _radar(f3, [(7, LAT0 - 0.05, LON0, 33.27)]), f3, METEO, s3,
+                      _con_eco(LAT0 - 0.05, LON0, 33.27), None, LOCS)
     assert [e["tipo"] for e in s3b["eventos"]] == [e["tipo"] for e in s3["eventos"]]
 
 
 def test_tormenta_nueva_sin_aviso_cuenta_como_no_anticipada():
     s1 = af.calcular(_goes(FRAME, []), _radar(FRAME), FRAME, METEO, None, _dbz_vacio(), None, LOCS)
     f2 = FRAME + timedelta(minutes=10)
-    s2 = af.calcular(_goes(f2, []), _radar(f2, [(9, -38.4, -61.5, 50.0)]), f2, METEO, s1,
-                     _con_eco(-38.4, -61.5, 50.0), None, LOCS)
+    s2 = af.calcular(_goes(f2, []), _radar(f2, [(9, -38.4, -61.5, 36.81)]), f2, METEO, s1,
+                     _con_eco(-38.4, -61.5, 36.81), None, LOCS)
     e = s2["eventos"][0]
     assert e["tipo"] == "tormenta_nueva_en_radar" and e["con_aviso_previo"] is False
     assert s2["resumen"]["tormentas_nuevas_sin_aviso"] == 1
 
 
 def test_nube_sobre_tormenta_existente_no_es_formacion():
-    s = af.calcular(_goes(FRAME, [_objeto()]), _radar(FRAME, [(3, LAT0, LON0, 55.0)]), FRAME, METEO, None,
-                    _con_eco(LAT0, LON0, 55.0), None, LOCS)
+    s = af.calcular(_goes(FRAME, [_objeto()]), _radar(FRAME, [(3, LAT0, LON0, 40.35)]), FRAME, METEO, None,
+                    _con_eco(LAT0, LON0, 40.35), None, LOCS)
     o = s["objetos"][0]
     assert o["tipo"] == "tormenta_existente_que_crece" and o["nucleo_radar"]["track_id"] == 3
     assert s["estado"] == "sin_formacion" and s["seguimiento"] == []
@@ -219,8 +219,8 @@ def test_grados_calibrados():
     assert grado(tope=-5.0) == 0                      # cúmulo todavía chico
     assert grado(tope=-15.0) == 1                     # crece, sin confirmación
     assert grado(tope=-22.0, hielo=0.9) == 1          # solo satélite: vigilancia (30/11, acertaba 24 %)
-    assert grado(tope=-15.0, eco=25.0) == 1           # eco débil con tope sobre -20 °C: vigilancia
-    assert grado(tope=-22.0, eco=25.0) == 3           # eco débil y tope bajo -20 °C
+    assert grado(tope=-15.0, eco=19.11) == 1           # eco débil con tope sobre -20 °C: vigilancia
+    assert grado(tope=-22.0, eco=19.11) == 3           # eco débil y tope bajo -20 °C
     assert grado(tope=-22.0, rayos=2) == 3            # primer rayo
 
 
@@ -230,7 +230,7 @@ def test_tope_muy_frio_sin_precipitacion_es_nube_alta():
     assert c["grado"] == 0 and any("nube alta" in x for x in c["limites"])
     # Con eco débil o con rayos sí puede ser una tormenta naciendo.
     s = af.calcular(_goes(FRAME, [_objeto(tope=-36.0)]), _radar(FRAME), FRAME, METEO, None,
-                    _con_eco(LAT0, LON0, 25.0), None)
+                    _con_eco(LAT0, LON0, 19.11), None)
     assert s["objetos"][0]["calificacion"]["grado"] >= 2
 
 
@@ -238,11 +238,11 @@ def test_tormenta_nueva_despues_de_la_llegada_cuenta_con_aviso():
     s1 = af.calcular(_goes(FRAME, [_objeto()]), _radar(FRAME), FRAME, METEO, None, _dbz_vacio(), None)
     f2 = FRAME + timedelta(minutes=10)
     # El radar ve 38 dBZ (llegó el eco) pero todavía no hay núcleo seguido.
-    s2 = af.calcular(_goes(f2, []), _radar(f2), f2, METEO, s1, _con_eco(LAT0, LON0, 38.0), None)
+    s2 = af.calcular(_goes(f2, []), _radar(f2), f2, METEO, s1, _con_eco(LAT0, LON0, 28.31), None)
     assert [e["tipo"] for e in s2["eventos"]] == ["llego_eco"]
     f3 = f2 + timedelta(minutes=10)
-    s3 = af.calcular(_goes(f3, []), _radar(f3, [(5, LAT0 - 0.02, LON0 + 0.05, 48.0)]), f3, METEO, s2,
-                     _con_eco(LAT0 - 0.02, LON0 + 0.05, 48.0), None)
+    s3 = af.calcular(_goes(f3, []), _radar(f3, [(5, LAT0 - 0.02, LON0 + 0.05, 35.39)]), f3, METEO, s2,
+                     _con_eco(LAT0 - 0.02, LON0 + 0.05, 35.39), None)
     e = [x for x in s3["eventos"] if x["tipo"] == "tormenta_nueva_en_radar"][0]
     assert e["con_aviso_previo"] is True and e["ventaja_min"] == pytest.approx(12.0)
 
@@ -288,21 +288,21 @@ def test_inminente_necesita_ambiente_inestable():
     poca = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
         {"tiempo_utc": "2026-11-20T18:00", "cape": 300.0, "freezing_level_height": 3600.0}]}]}}
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, poca, None,
-                    _con_eco(LAT0, LON0, 25.0), None)
+                    _con_eco(LAT0, LON0, 19.11), None)
     c = s["objetos"][0]["calificacion"]
     assert c["grado"] == 1 and any("poca energía" in x for x in c["limites"])
     sin_indice = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
         {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0}]}]}}
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, sin_indice, None,
-                    _con_eco(LAT0, LON0, 25.0), None)
+                    _con_eco(LAT0, LON0, 19.11), None)
     assert s["objetos"][0]["calificacion"]["grado"] == 2
     estable_gfs = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
         {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "lifted_index_gfs": 1.0}]}]}}
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, estable_gfs, None,
-                    _con_eco(LAT0, LON0, 25.0), None)
+                    _con_eco(LAT0, LON0, 19.11), None)
     assert s["objetos"][0]["calificacion"]["grado"] == 2
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, METEO, None,
-                    _con_eco(LAT0, LON0, 25.0), None)
+                    _con_eco(LAT0, LON0, 19.11), None)
     assert s["objetos"][0]["calificacion"]["grado"] == 3
 
 

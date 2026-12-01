@@ -32,8 +32,11 @@ import numpy as np
 
 # Cortes por defecto (los define la simulación; ver docs/ETAPA_G.md).
 PARAMETROS_DEFECTO: dict[str, Any] = {
-    "umbral_envolvente_dbz": 35.0,   # dónde termina la tormenta
-    "umbral_nucleo_dbz": 45.0,       # núcleo fuerte
+    # Escala corregida el 01/12/2026: 26,19 y 33,27 son los mismos píxeles que
+    # 35 y 45 de antes. OJO: en la simulación de EE. UU. (dBZ reales) los cortes
+    # eran 35 y 45 de verdad: revisar con medición (plan 2, bloque 7).
+    "umbral_envolvente_dbz": 26.19,  # dónde termina la tormenta
+    "umbral_nucleo_dbz": 33.27,      # núcleo fuerte
     "pixeles_nucleo_min": 4,
     "area_min_km2": 20.0,
     "velocidad_max_kmh": 120.0,      # tope físico para unir una tormenta entre imágenes
@@ -277,7 +280,7 @@ def ambiente(viento: dict[str, Any]) -> tuple[tuple[float, float] | None, tuple[
 # verdad. El desvío de supercelda y la duración quedan calculados en el módulo pero no se
 # usan (el desvío casi no supera a la base; la duración llega cuando ya pasó lo severo).
 ARCO_PRODUCCION: dict[str, Any] = {
-    "umbral_envolvente_dbz": 40.0,
+    "umbral_envolvente_dbz": 29.73,   # 40 de la escala vieja (01/12/2026); en EE. UU. era 40 real
     "arco_largo_min_km": 60.0,
     "arco_curvatura_min": 0.05,
     "velocidad_min_kmh": 30.0,

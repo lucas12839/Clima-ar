@@ -33,11 +33,12 @@ import re
 from typing import Any
 
 import ambiente_severo
+from decodificador_rma10_dbz import dbz_para_lluvia  # escala corregida 01/12/2026
 
 # --------------------------------------------------------------------------
 # Cortes (revisables). mm/h, km/h, dBZ.
 # --------------------------------------------------------------------------
-LLUVIA_ECO_DBZ = 15.0            # menos que esto no es lluvia que llegue al suelo
+LLUVIA_ECO_DBZ = 12.03            # menos que esto no es lluvia que llegue al suelo
 LLUVIA_LLOVIZNA_MM_H = 1.0
 # 30/11/2026 (bloque 4, decisión de Lucas): escala del SMN. Intensidad: débil hasta
 # 2 mm/h, moderada 2-15, fuerte 15-30, muy fuerte 30-60, torrencial > 60. Acumulados
@@ -48,7 +49,7 @@ LLUVIA_LLOVIZNA_MM_H = 1.0
 LLUVIA_MODERADA_MM_H = 2.0
 LLUVIA_FUERTE_MM_H = 15.0
 LLUVIA_SEVERA_MM_H = 60.0        # torrencial (solo como detalle: un instante no es severa)
-LLUVIA_DBZ_TOPE = 53.0           # por encima suele ser granizo: no suma lluvia
+LLUVIA_DBZ_TOPE = 38.93           # por encima suele ser granizo: no suma lluvia
 # Fuerte (3) por acumulado: 30 mm en 1 h (muy fuerte), 50 en 3 h o 70 en 6 h.
 LLUVIA_FUERTE_1H_MM = 30.0
 LLUVIA_FUERTE_3H_MM = 50.0
@@ -68,11 +69,11 @@ VIENTO_MODERADO_KMH = 50.0
 VIENTO_FUERTE_KMH = 70.0
 VIENTO_SEVERO_KMH = 90.0
 VIENTO_MEDIO_FUERTE_KMH = 45.0   # viento medio (no ráfaga) que ya es fuerte
-LINEA_DBZ = 45.0                 # núcleo fuerte (ambiente favorable a ráfagas)
+LINEA_DBZ = 33.27                 # núcleo fuerte (ambiente favorable a ráfagas)
 
-GRANIZO_POSIBLE_DBZ = 50.0
-GRANIZO_PROBABLE_DBZ = 55.0
-GRANIZO_SEVERO_DBZ = 60.0
+GRANIZO_POSIBLE_DBZ = 36.81
+GRANIZO_PROBABLE_DBZ = 40.35
+GRANIZO_SEVERO_DBZ = 43.89
 ISOTERMA_CERO_ALTA_M = 4500.0    # granizo chico se derrite antes de llegar
 
 RAYOS_CERCA_KM = 30.0
@@ -126,7 +127,7 @@ def mm_h_desde_dbz(dbz: float | None) -> float:
     if dbz is None or dbz < LLUVIA_ECO_DBZ:
         return 0.0
     dbz = min(dbz, LLUVIA_DBZ_TOPE)
-    return (10 ** (dbz / 10.0) / 200.0) ** (1 / 1.6)
+    return (10 ** (dbz_para_lluvia(dbz) / 10.0) / 200.0) ** (1 / 1.6)
 
 
 def _evaluacion(fenomeno: str, grado: int, fuente: str, razones: list[str],

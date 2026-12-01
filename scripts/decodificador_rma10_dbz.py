@@ -16,10 +16,27 @@ from pathlib import Path
 
 from PIL import Image
 
+# Escala de la paleta RMA10 (corregida el 01/12/2026, plan 2 bloque 1).
+# Antes se suponía índice 64 = -15 dBZ e índice 207 = 75 dBZ (0,63 dB por
+# índice): los valores salían de 5 a 16 dB más altos y todo lo que estaba por
+# encima del índice 207 (el 27 % de las imágenes de noviembre) se leía como
+# 75 dBZ. Medido de dos formas independientes:
+#   - leyenda oficial de SINARAME (config/rma10_palette.json) contra la paleta
+#     real del PNG: 0,445 dB por índice, -15 dBZ en el índice 51 y 75 dBZ en el
+#     253 (48 colores, error típico 0,9 dB);
+#   - piso de ruido del propio radar (el eco más débil sube 20·log10 de la
+#     distancia), 900 imágenes de noviembre: 0,36 a 0,51 dB por índice según
+#     el percentil y la atenuación del aire (R² 0,97 a 0,99). El 0,63 de antes
+#     queda afuera de todos los ajustes.
+# Lineal: dBZ = DBZ_MIN + (índice - PALETTE_INDEX_MIN) * DB_POR_INDICE.
+DB_POR_INDICE = 90.0 / 202.0
+PALETTE_INDEX_MIN = 51
+PALETTE_INDEX_MAX = 252            # el 253 es el transparente (sin dato)
 DBZ_MIN = -15.0
-DBZ_MAX = 75.0
-PALETTE_INDEX_MIN = 64
-PALETTE_INDEX_MAX = 207
+DBZ_MAX = DBZ_MIN + (PALETTE_INDEX_MAX - PALETTE_INDEX_MIN) * DB_POR_INDICE   # 74,55
+# Primer índice que se toma como eco (el mismo de siempre: -9,2 dBZ con la
+# escala corregida). Debajo es ruido del receptor.
+INDICE_ECO_MIN = 64
 
 # Anclas observadas en la paleta real RMA10 del artifact validado.
 EXPECTED_ANCHORS = {
@@ -59,14 +76,41 @@ def validar_paleta(img: Image.Image) -> None:
 
 
 def indice_a_dbz(index: int) -> float:
-    if index <= PALETTE_INDEX_MIN:
-        return DBZ_MIN
-    if index >= PALETTE_INDEX_MAX:
-        return DBZ_MAX
-    proporcion = (index - PALETTE_INDEX_MIN) / (
-        PALETTE_INDEX_MAX - PALETTE_INDEX_MIN
-    )
-    return DBZ_MIN + proporcion * (DBZ_MAX - DBZ_MIN)
+    index = min(max(int(index), PALETTE_INDEX_MIN), PALETTE_INDEX_MAX)
+    return DBZ_MIN + (index - PALETTE_INDEX_MIN) * DB_POR_INDICE
+
+
+def indices_a_dbz(indices, transparencia=None):
+    """Versión para matrices (numpy): NaN donde no hay eco (debajo de
+    INDICE_ECO_MIN o el índice transparente)."""
+    import numpy as np
+
+    idx = np.asarray(indices, dtype=np.int16)
+    dbz = (DBZ_MIN + (np.clip(idx, PALETTE_INDEX_MIN, PALETTE_INDEX_MAX) - PALETTE_INDEX_MIN)
+           * DB_POR_INDICE).astype(np.float32)
+    sin_eco = idx < INDICE_ECO_MIN
+    if isinstance(transparencia, int):
+        sin_eco |= idx == transparencia
+    dbz[sin_eco] = np.nan
+    return dbz
+
+
+def dbz_para_lluvia(dbz):
+    """Valor que entra en la fórmula de lluvia (Marshall-Palmer, Z = 200 R^1,6).
+
+    El factor de corrección de la lluvia (0,4, Punta Alta 13/11) y la escala de
+    lluvia (#129) se calibraron con pluviómetros usando la escala vieja. Para no
+    cambiar ningún milímetro hasta recalibrar con medición (plan 2, bloque 4),
+    la fórmula recibe el valor equivalente de la escala vieja. Sirve para
+    números y matrices."""
+    return (dbz - 1.41089) / 0.707921
+
+
+def escala_vieja_a_dbz(valor_viejo: float) -> float:
+    """Pasa un valor de la escala de antes del 01/12/2026 a la corregida (para
+    datos guardados y cortes que se habían ajustado a mano sobre la vieja)."""
+    indice = 64 + (valor_viejo + 15.0) * 143.0 / 90.0
+    return DBZ_MIN + (indice - PALETTE_INDEX_MIN) * DB_POR_INDICE
 
 
 def analizar_png(ruta: Path) -> dict:

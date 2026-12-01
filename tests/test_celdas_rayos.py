@@ -63,7 +63,7 @@ def test_probabilidad_alta_si_viene_derecho_y_baja_si_pasa_lejos():
 
 def test_celda_del_radar_corregida_con_rayos():
     campo = np.zeros(SHAPE, dtype=np.float32)
-    campo[95:105, 45:55] = 50.0                    # núcleo en x=50 en la imagen vieja
+    campo[95:105, 45:55] = 36.81                    # núcleo en x=50 en la imagen vieja
     u = np.full(SHAPE, 1.0, dtype=np.float32)
     v = np.zeros(SHAPE, dtype=np.float32)
     locs = {"loc": (100.0, 100.0, 3.0)}
@@ -97,7 +97,7 @@ def test_verificacion_en_vivo_cuenta_aciertos(monkeypatch):
     zona = np.zeros(SHAPE, dtype=bool)
     zona[90:110, 90:110] = True
     con = np.zeros(SHAPE, np.float32)
-    con[95:100, 95:100] = 50.0
+    con[95:100, 95:100] = 36.81
     campos = {t0 + timedelta(minutes=m): (con if m == 20 else np.zeros(SHAPE, np.float32)) for m in (0, 10, 20, 30)}
     previo = {"pendientes": [{"ahora_utc": "2026-11-20T21:00:00Z",
                               "localidades": {"a": {"p": 0.8, "pr": 0.0, "b5": True},
@@ -116,10 +116,10 @@ def test_idea2_solo_fuertes_o_con_rayos():
     v = np.zeros(SHAPE, dtype=np.float32)
     locs = {"loc": (100.0, 100.0, 3.0)}
     debil = np.zeros(SHAPE, dtype=np.float32)
-    debil[95:105, 65:75] = 40.0
+    debil[95:105, 65:75] = 29.73
     fuerte = debil.copy()
-    fuerte[98:102, 68:72] = 50.0
-    par = {"solo_fuertes_dbz": 45.0}
+    fuerte[98:102, 68:72] = 36.81
+    par = {"solo_fuertes_dbz": 33.27}
     assert cr.probabilidades_celdas(debil, u, v, KM, 10.0, [], locs)["loc"]["probabilidad"] > 0.5
     assert cr.probabilidades_celdas(debil, u, v, KM, 10.0, [], locs, par)["loc"]["probabilidad"] == 0.0
     assert cr.probabilidades_celdas(fuerte, u, v, KM, 10.0, [], locs, par)["loc"]["probabilidad"] > 0.5
@@ -135,7 +135,7 @@ def test_idea2_verificacion_con_su_propia_verdad():
     zona = np.zeros(SHAPE, dtype=bool)
     zona[90:110, 90:110] = True
     lluvia = np.zeros(SHAPE, np.float32)
-    lluvia[95:100, 95:100] = 40.0                       # tormenta débil: no cuenta para la idea 2
+    lluvia[95:100, 95:100] = 29.73                       # tormenta débil: no cuenta para la idea 2
     campos = {t0 + timedelta(minutes=m): lluvia for m in (0, 10, 20, 30)}
     previo = {"pendientes": [{"ahora_utc": "2026-11-20T21:00:00Z",
                               "localidades": {"a": {"p": 0.8, "pr": 0.0, "b5": True, "pf": 0.9},
@@ -167,7 +167,7 @@ def test_verdad_usa_lo_observado_limpio_con_el_satelite():
     zona = np.zeros(SHAPE, dtype=bool)
     zona[90:110, 90:110] = True
     terreno = np.zeros(SHAPE, np.float32)
-    terreno[95:100, 95:100] = 50.0
+    terreno[95:100, 95:100] = 36.81
     campos = {t0 + timedelta(minutes=m): terreno for m in (0, 10, 20, 30)}
     observado = {cl.iso(t): {"a": 0.0} for t in campos}            # el satélite lo sacó
     pend = [{"ahora_utc": "2026-11-21T03:00:00Z", "localidades": {"a": {"p": 0.0, "pf": 0.0}}}]

@@ -50,7 +50,7 @@ PARAMETROS_DEFECTO: dict[str, Any] = {
     "coherencia_min": 0.3,
     # punto 4: dBZ por °C de enfriamiento medido (0 = apagado) y tope del cambio
     "dbz_por_c": 0.0,
-    "cambio_max_dbz": 10.0,
+    "cambio_max_dbz": 7.08,   # 10 dB en la escala vieja (01/12/2026)
     # punto 4: dBZ por cada rayo/min de aumento cerca de la tormenta (0 = apagado)
     "dbz_por_rayo_min": 0.0,
     # punto 4: usar solo lo que baja (calentamiento) o solo lo que sube (enfriamiento)
@@ -244,7 +244,7 @@ def aplicar_cambio(campo: np.ndarray, enfriamiento: np.ndarray | None, rayos: np
     total = np.clip(total, -p["cambio_max_dbz"], p["cambio_max_dbz"])
     eco = campo >= nf.UMBRAL_ECO_DBZ
     salida = np.where(eco, campo + total, campo).astype(np.float32)
-    salida[eco & (salida < nf.UMBRAL_ECO_DBZ - 5.0)] = 0.0
+    salida[eco & (salida < nf.UMBRAL_ECO_DBZ - 3.54)] = 0.0
     return salida
 
 

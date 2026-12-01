@@ -45,7 +45,7 @@ OBSERVADO_HORAS = 3
 SALIDA = ROOT / "data" / "ia" / "celdas_localidad.json"
 GOES = ROOT / "data" / "goes19" / "goes19_state.json"
 HORIZONTE_MIN = 30.0
-UMBRAL_TORMENTA = 35.0
+UMBRAL_TORMENTA = 26.19
 # Grados (elegidos con herramientas/simular_celdas_rayos.py; ver docs/VALIDACION_CELDAS_RAYOS.md).
 UMBRAL_PROBABLE = 0.5
 UMBRAL_POSIBLE = 0.3
@@ -65,7 +65,7 @@ PARAMETROS: dict[str, Any] = {}
 # o con rayos; lo demás lo cubre la zona de 10 km. Verdad propia: 45 dBZ o más dentro de
 # la localidad o rayos dentro de ella (radio + 4 km, error de ubicación del GLM).
 # Umbral elegido con herramientas/simular_aviso_fuerte.py (docs/VALIDACION_AVISO_FUERTE.md).
-UMBRAL_FUERTE_DBZ = 45.0
+UMBRAL_FUERTE_DBZ = 33.27
 UMBRAL_AVISO_FUERTE = 0.7
 MARGEN_RAYO_KM = 4.0
 PARAMETROS_FUERTE: dict[str, Any] = {"solo_fuertes_dbz": UMBRAL_FUERTE_DBZ}
@@ -176,7 +176,7 @@ def verificar(previo: dict, campos_por_hora: dict[datetime, np.ndarray], zonas: 
     resumen["aviso_fuerte"] = {"paso_y_aviso": a, "aviso_y_no_paso": b, "paso_sin_aviso": c,
                                "deteccion_pct": round(100 * a / (a + c), 1) if a + c else None,
                                "falsas_alarmas_pct": round(100 * b / (a + b), 1) if a + b else None,
-                               "verdad": "45 dBZ o más dentro de la localidad, o rayos dentro de ella"}
+                               "verdad": "33 dBZ o más (escala corregida) dentro de la localidad, o rayos dentro de ella"}
     previo["resumen"] = resumen
     return previo
 
@@ -327,7 +327,7 @@ def calcular(ahora: datetime | None = None) -> dict[str, Any]:
         "rayos": info_rayos,
         "localidades": localidades,
         **verif,
-        "nota": ("Probabilidad de que una tormenta (>= 35 dBZ) pase SOBRE la localidad en los próximos "
+        "nota": ("Probabilidad de que una tormenta (>= 26 dBZ) pase SOBRE la localidad en los próximos "
                  "30 min, celda por celda y corregida con los rayos. EN PARALELO: no cambia lo que se ve "
                  "hasta validarlo en vivo (resumen)."),
     }

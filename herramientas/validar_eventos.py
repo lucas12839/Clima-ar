@@ -33,17 +33,18 @@ TOLERANCIA_ETA_MIN = 20
 
 
 def categoria(dbz: float) -> str:
-    if dbz < 20:
+    # Cortes en la escala corregida el 01/12/2026 (antes 20/30/40/45/50/55).
+    if dbz < 15.57:
         return "sin_lluvia_o_llovizna"
-    if dbz < 30:
+    if dbz < 22.65:
         return "lluvia_debil"
-    if dbz < 40:
+    if dbz < 29.73:
         return "lluvia_moderada"
-    if dbz < 45:
+    if dbz < 33.27:
         return "lluvia_fuerte"
-    if dbz < 50:
+    if dbz < 36.81:
         return "tormenta"
-    if dbz < 55:
+    if dbz < 40.35:
         return "tormenta_fuerte"
     return "tormenta_muy_fuerte"
 

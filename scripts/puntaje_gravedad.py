@@ -172,9 +172,10 @@ def componentes(nucleo: dict, goes: dict | None, amb: dict | None) -> dict[str, 
         "dbz_p99": zh,
         "velocidad_kmh": round(vel, 1),
         "tendencia": tendencia,
-        "granizo": rampa(zh, 50.0, 65.0),
-        "lluvia": rampa(zh, 40.0, 55.0),
-        "rafagas": _media((rampa(zh, 45.0, 60.0), 0.6), (rampa(vel, 40.0, 80.0), 0.4)),
+        "granizo": rampa(zh, 36.81, 47.43),   # 50-65 en la escala vieja (01/12/2026)
+        "lluvia": rampa(zh, 29.73, 40.35),     # 40-55 en la escala vieja
+        "rafagas": _media((rampa(zh, 33.27, 43.89), 0.6),   # 45-60 en la escala vieja
+                           (rampa(vel, 40.0, 80.0), 0.4)),
         "lento": 1.0 - (rampa(vel, 15.0, 50.0) or 0.0),
     }
 
@@ -232,7 +233,7 @@ def componentes(nucleo: dict, goes: dict | None, amb: dict | None) -> dict[str, 
                 "cantidad": r.get("cantidad"),
             }
         # Eco fuerte, tope tibio y ni un rayo: probable eco no meteorológico.
-        if (sat.get("disponible") and rayos.get("disponible") and zh is not None and zh >= 45.0
+        if (sat.get("disponible") and rayos.get("disponible") and zh is not None and zh >= 33.27
                 and sat.get("tope_p10_c") is not None and sat["tope_p10_c"] > -20.0
                 and (rayos.get("cantidad") or 0) == 0):
             sospecha = True

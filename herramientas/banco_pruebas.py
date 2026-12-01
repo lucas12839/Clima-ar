@@ -61,7 +61,7 @@ KM_PX = RADIO_KM / ((PX - 1) / 2.0)
 TOPE_REAL_C = -20.0
 TOPE_FALSO_C = -5.0
 UNION_KM = 12.0
-REAL_DBZ_MIN = 40.0           # tormentas reales que hay que detectar
+REAL_DBZ_MIN = 29.73           # tormentas reales que hay que detectar
 HORIZONTES = (10, 20, 30)
 ANTICIPACION_MAX_MIN = 60
 LLEGADA_TOLERANCIA_MIN = 20
@@ -269,8 +269,10 @@ def _lo_que_tapa_el_mapa(copia: Path, png: Path) -> dict | None:
             im.load()
             idx = np.asarray(im, dtype=np.int16)
             tr = im.info.get("transparency")
-        dbz = -15 + (np.clip(idx, 64, 207) - 64) / 143 * 90.0
-        fuerte = (idx >= 64) & (idx != tr) & (dbz >= 35)
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        from decodificador_rma10_dbz import indices_a_dbz   # escala corregida 01/12/2026
+        dbz = np.nan_to_num(indices_a_dbz(idx, tr), nan=-99.0)
+        fuerte = (idx >= 64) & (idx != tr) & (dbz >= 26.19)   # 35 de la escala vieja
         tapa = None
         desc = copia / "data/radar/ecos_descartados.json"
         if desc.exists():

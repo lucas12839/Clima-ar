@@ -28,7 +28,7 @@ PERSISTENCIA_MINIMA = 0.65
 # 30/11/2026: solo cuenta como eco fijo lo que tiene 25 dBZ o más. Antes contaba
 # cualquier eco y el aire claro de verano (insectos, humedad: menos de 20 dBZ)
 # tapaba el 10 % de la imagen de Resistencia, con lluvia real adentro.
-ECO_FIJO_DBZ = 25.0
+ECO_FIJO_DBZ = 19.11
 ANCLAS_PALETA = {64: (57, 113, 163), 104: (77, 225, 51), 167: (203, 0, 27), 207: (255, 255, 255)}
 MIN_IMAGENES = 144          # 1 día cada 10 min
 MAX_IMAGENES = 288          # 2 días
@@ -61,8 +61,9 @@ def _eco(img):
     pal = img.getpalette() if img.mode == "P" else None
     if pal and all(tuple(pal[k * 3:k * 3 + 3]) == rgb for k, rgb in ANCLAS_PALETA.items()):
         idx = np.asarray(img)
-        dbz = -15.0 + (idx.astype(np.float32) - 64.0) / 143.0 * 90.0
-        eco = dbz >= ECO_FIJO_DBZ
+        from decodificador_rma10_dbz import indices_a_dbz
+        dbz = indices_a_dbz(idx)
+        eco = np.nan_to_num(dbz, nan=-99.0) >= ECO_FIJO_DBZ
         transp = img.info.get("transparency")
         if isinstance(transp, int):
             eco &= idx != transp
