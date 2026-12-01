@@ -10,12 +10,7 @@ Pasos:
      por debajo de la lluvia débil y los píxeles sueltos.
   3. Se agranda al doble con suavizado leve: los núcleos fuertes no se
      achican ni se corren (el suavizado se aplica al borde, no al máximo).
-  4. Se pinta con los MISMOS colores de SINARAME (los de la app del SMN),
-     tomados de la paleta de cada imagen, y transparencia. 01/12/2026: antes
-     se usaba una escala propia que pintaba de azul todo lo que está por debajo
-     de 27 dBZ, y la lluvia débil y moderada casi no se veía comparada con el
-     SMN (el 30/11 a la noche el SMN mostraba lluvia verde y amarilla en toda
-     la zona y la página, casi nada). Se muestra desde 5 dBZ, como el SMN.
+  4. Se pinta con una escala de colores clásica y transparencia.
 """
 
 from __future__ import annotations
@@ -51,7 +46,7 @@ LAT_SUR = RADAR_LAT - RADIO_KM / 110.574
 LON_OESTE = RADAR_LON - RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
 LON_ESTE = RADAR_LON + RADIO_KM / (111.320 * math.cos(math.radians(RADAR_LAT)))
 
-UMBRAL_VISIBLE_DBZ = 5.0    # desde llovizna, como la app del SMN
+UMBRAL_VISIBLE_DBZ = 10.0   # desde lluvia débil / llovizna
 ESCALA = 2                  # 512 -> 1024 px
 
 # dBZ, (R, G, B, opacidad 0-255)
@@ -125,24 +120,12 @@ def limpiar(dbz: np.ndarray, clutter: np.ndarray) -> np.ndarray:
     return campo
 
 
-# Opacidad según la intensidad: la llovizna, más transparente.
-OPACIDAD = [(5.0, 120.0), (10.0, 185.0), (20.0, 215.0), (35.0, 235.0), (75.0, 250.0)]
-
-
-def _colorear(campo: np.ndarray, paleta: list[int] | None = None) -> np.ndarray:
-    """Pinta con la paleta de SINARAME (la de la imagen) o, sin paleta, con COLORES."""
+def _colorear(campo: np.ndarray) -> np.ndarray:
+    xs = np.array([c[0] for c in COLORES], dtype=np.float32)
     rgba = np.zeros(campo.shape + (4,), dtype=np.float32)
-    if paleta is not None and len(paleta) >= (INDICE_MAX + 1) * 3:
-        tabla = np.asarray(paleta[: (INDICE_MAX + 1) * 3], dtype=np.float32).reshape(-1, 3)
-        idx = np.rint(INDICE_MIN + (np.clip(campo, DBZ_MIN, DBZ_MAX) - DBZ_MIN)
-                      / (DBZ_MAX - DBZ_MIN) * (INDICE_MAX - INDICE_MIN)).astype(np.int32)
-        rgba[..., :3] = tabla[np.clip(idx, INDICE_MIN, INDICE_MAX)]
-        rgba[..., 3] = np.interp(campo, [o[0] for o in OPACIDAD], [o[1] for o in OPACIDAD])
-    else:
-        xs = np.array([c[0] for c in COLORES], dtype=np.float32)
-        for k in range(4):
-            ys = np.array([c[1][k] for c in COLORES], dtype=np.float32)
-            rgba[..., k] = np.interp(campo, xs, ys)
+    for k in range(4):
+        ys = np.array([c[1][k] for c in COLORES], dtype=np.float32)
+        rgba[..., k] = np.interp(campo, xs, ys)
     rgba[campo < UMBRAL_VISIBLE_DBZ - 2.0] = 0.0
     # Borde suave entre 8 y 10 dBZ en vez de un corte en escalera.
     borde = (campo >= UMBRAL_VISIBLE_DBZ - 2.0) & (campo < UMBRAL_VISIBLE_DBZ)
@@ -216,7 +199,6 @@ def imagen_mapa(png: Path, clutter_png: Path | None = None, descartados: np.ndar
     with Image.open(png) as img:
         img.load()
         dbz = decodificar(img)
-        paleta = img.getpalette()
     if dbz is None:
         return None
     if descartados is not None and descartados.shape == dbz.shape:
@@ -224,7 +206,7 @@ def imagen_mapa(png: Path, clutter_png: Path | None = None, descartados: np.ndar
     else:
         quitar = _mascara_clutter(clutter_png, dbz.shape)
     campo = limpiar(dbz, quitar)
-    rgba = _colorear(filas_mercator(suavizar(campo)), paleta)
+    rgba = _colorear(filas_mercator(suavizar(campo)))
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, format="PNG", optimize=True)
     return buf.getvalue()
