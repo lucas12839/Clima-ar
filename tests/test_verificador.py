@@ -149,3 +149,10 @@ def test_estado_posible_y_medido():
     res = vf.resumen(estado, T0)["herramientas"]
     assert res["llegada_tormenta"]["estado"] == "posible" and res["llegada_tormenta"]["de_cada_10"] == 6
     assert res["llegada_lluvia"]["estado"] == "medido"
+
+
+def test_formacion_donde_ya_habia_tormenta_no_cuenta():
+    ciclos = [{"formacion": (-38.6, -61.9, 2), "nucleos": [(-38.61, -61.91, 35.0)]}] + [{}] * 8
+    estado, res, hechos, _ = correr(ciclos)
+    assert [h["resultado"] for h in hechos if h["h"] == "formacion_posible"] == ["ya_estaba"]
+    assert res["herramientas"]["formacion_posible"]["casos"] == 0

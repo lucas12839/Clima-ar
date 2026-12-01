@@ -116,6 +116,17 @@ REGLAS = {
     "eco débil + CAPE >= 500": lambda o: o.get("eco") == "eco_debil" and (o.get("cape") or 0) >= 500,
     "eco débil + CAPE < 500": lambda o: o.get("eco") == "eco_debil" and (o.get("cape") or 0) < 500,
     "rayos": lambda o: (o.get("rayos") or 0) > 0,
+    # Bloque 8 del plan 2 (01/12/2026): la regla de hoy sin el índice de elevación (no se guarda).
+    "regla de hoy sin índice: (eco débil o rayos) + tope <= -20 + CAPE >= 500":
+        lambda o: (o.get("eco") == "eco_debil" or (o.get("rayos") or 0) > 0)
+        and (o.get("tope_min_c") if o.get("tope_min_c") is not None else 99) <= -20 and (o.get("cape") or 0) >= 500,
+    "(eco débil o rayos) + tope <= -30 + CAPE >= 500":
+        lambda o: (o.get("eco") == "eco_debil" or (o.get("rayos") or 0) > 0)
+        and (o.get("tope_min_c") if o.get("tope_min_c") is not None else 99) <= -30 and (o.get("cape") or 0) >= 500,
+    "(eco débil o rayos) + enfría >= 4 °C en 10 min + CAPE >= 500":
+        lambda o: (o.get("eco") == "eco_debil" or (o.get("rayos") or 0) > 0)
+        and (o.get("enfr10") or 0) >= 4 and (o.get("cape") or 0) >= 500,
+    "eco débil + rayos": lambda o: o.get("eco") == "eco_debil" and (o.get("rayos") or 0) > 0,
     "solo satélite + CAPE >= 1000 + enfría 10 °C en 20 min":
         lambda o: o.get("eco") == "sin_eco" and not (o.get("rayos") or 0) and (o.get("cape") or 0) >= 1000
         and (o.get("enfr20") or 0) >= 10,

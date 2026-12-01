@@ -87,8 +87,8 @@ NOWCAST_FILE = RADAR_DIR / "radar_nowcast.json"
 RESULTADO_FILE = RADAR_DIR / "resultado_procesamiento.json"
 DECISION_FILE = IA_DIR / "resultado_final.json"
 FORMACION_FILE = IA_DIR / "formacion_tormentas.json"
-# Bloque 5 (30/11/2026): solo se muestran "probable" (61 %) e "inminente" (94 %),
-# medidos con verificación estricta; y solo si el cálculo tiene 25 min o menos.
+# Bloque 5 (30/11/2026): solo se muestran "probable" e "inminente"; y solo si el cálculo
+# tiene 25 min o menos. Bloque 8 (01/12/2026): su acierto lo mide el verificador único.
 FORMACION_TEXTOS = {2: "Posible tormenta formándose", 3: "Se está formando una tormenta"}
 FORMACION_MAX_MIN = 25.0
 # Bloque 9 (30/11/2026): la frase "¿se acerca algo?" de cada localidad.
@@ -3018,8 +3018,13 @@ def _formacion_por_localidad() -> dict[str, dict[str, Any]]:
     for lid, v in (datos.get("localidades") or {}).items():
         grado = int(_num(v.get("grado"), 0) or 0) if isinstance(v, dict) else 0
         if grado in FORMACION_TEXTOS:
+            # Plan 2, bloque 8: cada grado con su acierto medido en vivo (verificador único).
+            r = _aciertos_por_herramienta().get("formacion_se_forma" if grado == 3 else "formacion_posible") or {}
             salida[lid] = {"grado": grado, "texto": FORMACION_TEXTOS[grado],
-                           "distancia_km": _num(v.get("nube_mas_cercana_km"), 0)}
+                           "distancia_km": _num(v.get("nube_mas_cercana_km"), 0),
+                           "medicion": {"estado": r.get("estado") or "sin medir", "casos": r.get("casos"),
+                                        "de_cada_10": r.get("de_cada_10"),
+                                        "anticipacion_mediana_min": r.get("anticipacion_mediana_min")}}
     return salida
 
 
