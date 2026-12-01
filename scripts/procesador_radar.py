@@ -821,6 +821,22 @@ def detectar_componentes(matriz):
     return componentes
 
 
+# Huecos de la clasificación por color (plan de trabajo 2, bloque 4): por color,
+# 41,1 a 42,9 dBZ y 54,1 a 56,7 quedan "sin eco" y de 57,2 a 74,6 "débil".
+# La detección sigue igual (medido en el banco: pasarla a dBZ movía los cortes
+# entre celdas y perdía 4 tormentas reales del 30/11), pero el dBZ de cada
+# núcleo suma esos píxeles pegados a él: antes un núcleo de 65 dBZ decía 55.
+HUECO_COLOR_DBZ = 41.0
+
+
+def _region_con_huecos_de_color(region, matriz, matriz_dbz):
+    with np.errstate(invalid="ignore"):
+        hueco = (matriz_dbz >= HUECO_COLOR_DBZ) & (matriz < 3)
+    if not np.any(hueco):
+        return region
+    return ndimage.binary_propagation(region, mask=region | hueco)
+
+
 def crear_nucleo(matriz, region, matriz_dbz=None):
     ys, xs = np.where(region)
     area = len(xs)
@@ -862,7 +878,7 @@ def crear_nucleo(matriz, region, matriz_dbz=None):
     # El dBZ se calcula sobre los píxeles EXACTOS del núcleo,
     # no sobre su caja delimitadora.
     if matriz_dbz is not None and matriz_dbz.shape == matriz.shape:
-        dbz = estadisticas_dbz_region(matriz_dbz, region)
+        dbz = estadisticas_dbz_region(matriz_dbz, _region_con_huecos_de_color(region, matriz, matriz_dbz))
         if dbz is not None:
             nucleo["dbz"] = dbz
 

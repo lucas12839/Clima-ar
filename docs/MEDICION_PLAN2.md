@@ -32,3 +32,41 @@ la cuenta regresiva de tormenta, cada una por separado, con la hora en que se vi
 - Modelo europeo contra el aeropuerto (1.121 horas): temperatura +0,7 °C de sesgo y 2,1 °C de
   error medio; punto de rocío +1,0 y 1,5 °C; viento 4,9 km/h de menos y 6,6 km/h de error
   medio (15 km/h en el 10 % peor).
+
+## Bloque 4: limpieza, detección y seguimiento (01/12/2026)
+
+**Qué era de verdad el 11,1 % de "tormentas perdidas"** (20/11 al 01/12, `data/goes19/historial`,
+lo real y lo falso lo dice el satélite de cada tormenta): de 723 tormentas de 26 dBZ o más que
+desaparecen sin nada cerca, 299 eran ecos falsos (tope tibio, sin rayos) y 88 dudosas. De las 336
+reales, 196 se apagaron de verdad (en la imagen siguiente no hay 26 dBZ donde tenían que estar) y
+140 (2,2 % de los pasos) seguían con eco y el seguimiento las soltó. Desde el 27/11, con el control
+por satélite, la producción tiene 0 a 22 tormentas falsas por día (antes, hasta 377).
+
+**Cambios** (banco de pruebas contra main, 9 casos, 3.419 pasos de una tormenta a la imagen siguiente):
+
+| | main | este cambio |
+| --- | --- | --- |
+| Tormentas reales detectadas | 99,3 % | 99,3 % |
+| Celdas falsas / fuertes falsas (sin satélite) | 878 / 585 | 878 / 585 |
+| Tormentas que cambian de número | 96 (2,8 %) | 31 (0,9 %) |
+| Saltos de más de 120 km/h con el mismo número | 77 | 73 |
+| Error de posición a 10 min (promedio de los casos) | 4,1 km | 4,2 km |
+| Error de posición a 30 min | 11,7 km | 11,0 km |
+| Llegadas avisadas | 10 | 10 |
+
+1. Una tormenta conserva su número aunque cambie mucho de tamaño o de forma (dos celdas que se
+   juntan, una que crece o se achica), si el lugar donde tenía que estar cae adentro de la más
+   grande de las dos. Así se perdía el historial de crecimiento y movimiento.
+2. Tormenta 673 (24/11, 03:50 a 04:20 hora de Argentina): un eco sin nube que faltó en una imagen
+   y "reapareció" a 34 km en 20 min (102 km/h) con el mismo número. Ahora una tormenta que faltó
+   solo se recupera si llegó a una velocidad real (70 km/h o menos; el 99 % de las tormentas
+   seguidas en el banco va a 65 km/h o menos).
+3. El dBZ máximo de cada núcleo suma los píxeles que la clasificación por color deja afuera (41,1 a
+   42,9 dBZ y 54,1 a 74,6 dBZ). El 10 % de los núcleos del 20 y 30/11 decía menos de lo que tenía
+   (por ejemplo 53,2 en vez de 57,6). La detección sigue por color: pasarla a dBZ cortaba distinto
+   las celdas y perdía 4 tormentas reales del 30/11 en el banco, así que no entra.
+
+Límites: el banco corre sin satélite (no hay acceso al histórico de GOES desde acá), así que las
+celdas falsas son las del caso "satélite caído". El 27/11 una de las 3 llegadas del banco se avisó
+con 20 min en vez de 30 (la anticipación del banco sale del movimiento de cada tormenta; el aviso
+de la página usa el flujo óptico, que no cambia).
