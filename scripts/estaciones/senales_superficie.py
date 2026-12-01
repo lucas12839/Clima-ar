@@ -26,9 +26,11 @@ from typing import Any
 
 try:
     from . import frescura
+    from . import validacion_estaciones as val
 except ImportError:  # ejecutado como script
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import frescura
+    import validacion_estaciones as val
 
 BASE = Path(__file__).resolve().parents[2]
 EST = BASE / "data/ia/estaciones"
@@ -505,8 +507,10 @@ def _mediana(vals: list[float]) -> float:
     return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.0
 
 
-def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: datetime) -> list[dict]:
-    """Revisa cada dato; lo que falla se pone en None y se anota en e["descartes"]."""
+def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: datetime,
+              guardar_validacion: bool = False) -> list[dict]:
+    """Revisa cada dato; lo que falla se pone en None y se anota en e["descartes"].
+    guardar_validacion: solo main() guarda el estado de la validación (un solo escritor)."""
     trab_viento = set(vientos_trabados(historial, ahora))
     trab_temp = set(temperaturas_trabadas(historial, ahora))
     anotados = []
@@ -553,7 +557,33 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
             descartar(e, "temperatura_c",
                       f"{e['temperatura_c']:.1f} °C, a más de {TEMP_VECINAS_C:g} °C de las vecinas "
                       f"({_mediana(vecinas):.1f} °C)")
+
+    # Validación de cada estación contra el SMN o sus vecinas, durante horas
+    # (01/12/2026, validacion_estaciones.py). Lo que no representa no se usa.
+    try:
+        resultado = val.validar(estaciones, historial, ahora, guardar=guardar_validacion)
+    except Exception as exc:   # la validación nunca frena la cadena: queda "sin validar"
+        print(f"AVISO: validación de estaciones no disponible: {exc}")
+        resultado = {}
+    for e in estaciones:
+        r = resultado.get(e["nombre"]) or {}
+        e["validacion"] = {c: (r.get(c) or {}).get("estado", "sin_validar") for c in val_campos()}
+        for campo, res in r.items():
+            if res.get("estado") != "no_representativa":
+                continue
+            motivo = "no representa el lugar: " + res.get("detalle", "")
+            descartar(e, campo, motivo)
+            if campo == "viento_kmh":
+                for otro in ("rafaga_kmh", "direccion_grados"):
+                    descartar(e, otro, motivo, aviso=False)
+            if campo == "presion_hpa":
+                e["salto_presion_30min_hpa"] = None
+                e["frente_de_rafagas"] = False
     return anotados
+
+
+def val_campos() -> tuple[str, ...]:
+    return ("viento_kmh", "temperatura_c", "humedad_pct", "presion_hpa")
 
 
 # ----------------------------------------------------------------------------
@@ -591,7 +621,9 @@ def tiempo_ahora(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str, 
             for d, e in cerca:
                 if d <= max_km and e.get(campo) is not None:
                     datos[clave] = {"valor": e[campo], "estacion": e["nombre"], "km": round(d, 1),
-                                    "utc": e["utc"], "red": e.get("red")}
+                                    "utc": e["utc"], "red": e.get("red"),
+                                    "validada": (e.get("calidad_lluvia") == "confiable" if campo == "lluvia_1h_mm"
+                                                 else (e.get("validacion") or {}).get(campo) == "validada")}
                     return
 
         # Temperatura y humedad: solo una estación de la localidad (a 8 km).
@@ -608,7 +640,8 @@ def tiempo_ahora(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str, 
             d, e = max(con_viento, key=lambda x: (x[1]["viento_kmh"], -x[0]))
             datos["viento"] = {"valor": e["viento_kmh"], "direccion": e.get("direccion_grados"),
                                "rafaga": None, "estacion": e["nombre"], "km": round(d, 1),
-                               "utc": e["utc"], "red": e.get("red")}
+                               "utc": e["utc"], "red": e.get("red"),
+                               "validada": (e.get("validacion") or {}).get("viento_kmh") == "validada"}
             con_rafaga = [(dd, ee) for dd, ee in cerca if ee.get("rafaga_kmh") is not None]
             if con_rafaga:
                 dr, er = max(con_rafaga, key=lambda x: (x[1]["rafaga_kmh"], -x[0]))
@@ -636,7 +669,7 @@ def main(ahora: datetime | None = None) -> int:
         if e.get("lluvia_1h_mm") is None and o.get("lluvia_1h_directa") is not None:
             e["lluvia_1h_mm"] = o["lluvia_1h_directa"]
         estaciones.append(e)
-    anotados = controlar(estaciones, historial, ahora)
+    anotados = controlar(estaciones, historial, ahora, guardar_validacion=True)
     # Control de calidad de la lluvia (calidad_y_calibracion.py, ciclo
     # anterior): una estación dudosa no entra en los resúmenes; con la lluvia
     # dudosa se usa todo menos su lluvia. El detalle queda en "estaciones".
@@ -670,6 +703,8 @@ def main(ahora: datetime | None = None) -> int:
         "descartadas_por_calidad": sorted(e["nombre"] for e in estaciones if e["calidad"] == "dudosa"),
         # Datos que no pasaron el control (falla de la estación o dato imposible).
         "datos_descartados": anotados,
+        # Validación de cada estación contra el SMN o sus vecinas (validacion_estaciones.py).
+        "validacion": {e["nombre"]: e.get("validacion") for e in estaciones},
         "viento_trabado": sorted(e["nombre"] for e in estaciones
                                  if "anemómetro" in (e.get("descartes") or {}).get("viento_kmh", "")),
         "estaciones": estaciones,

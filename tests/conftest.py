@@ -32,3 +32,19 @@ def ciclo_a_medias() -> str | None:
     if corto(ia.get("frame_revisado")) != corto(radar):
         return f"datos a medio ciclo: radar {radar}, salud {ia.get('frame_revisado')}"
     return None
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _validacion_estaciones_aislada(tmp_path, monkeypatch):
+    """La validación de estaciones (01/12/2026) lee su estado de data/: en las pruebas,
+    un estado vacío propio, para que no dependan de lo que midieron los bots."""
+    import importlib
+    for nombre in ("scripts.estaciones.validacion_estaciones", "validacion_estaciones"):
+        try:
+            mod = importlib.import_module(nombre)
+        except ImportError:
+            continue
+        monkeypatch.setattr(mod, "ESTADO", tmp_path / "validacion_estaciones.json")
