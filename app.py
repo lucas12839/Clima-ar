@@ -2901,7 +2901,10 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     def etiqueta(d):
         km = _num(d.get("km"), 1) or 0
         lugar = _nombre_estacion(d.get("estacion")) + (f", a {km:.0f} km" if km >= 1.5 else "")
-        return f"{lugar} (hace {round(edad_min(d.get('utc')) or 0)} min)"
+        # Validación de la estación (01/12/2026): si todavía no se pudo comparar con el SMN
+        # o sus vecinas, se dice.
+        aviso = ", sin validar" if d.get("validada") is False else ""
+        return f"{lugar} (hace {round(edad_min(d.get('utc')) or 0)} min{aviso})"
 
     for clave, campo in (("temperatura", "temperatura"), ("humedad", "humedad"), ("lluvia_1h", "precipitacion")):
         d = medido.get(clave)
@@ -2927,7 +2930,7 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
         salida["rafagas"] = v.get("rafaga")
         if v.get("rafaga") is not None:
             fuentes["rafagas"] = etiqueta({"estacion": v.get("rafaga_estacion") or v.get("estacion"),
-                                           "km": v.get("rafaga_km", v.get("km")),
+                                           "km": v.get("rafaga_km", v.get("km")), "validada": v.get("validada"),
                                            "utc": v.get("rafaga_utc") or v.get("utc")})
     elif loc.get("estaciones_viento"):
         # Datos sin cruzar (01/12/2026): una localidad con anemómetros propios no muestra

@@ -65,3 +65,20 @@ de menos, mediana). La única ráfaga oficial del día (20:00 UTC, 52 km/h) cont
 Centro. A las 22:00 UTC el SMN midió 39 km/h de viento medio. Las ráfagas de 70-82 km/h de
 Centro son reales. Grünbein mide 0,57 veces el SMN (lugar protegido): por eso, de la zona se
 toma la más alta.
+
+## Control de todas las estaciones (01/12/2026, 19:23)
+
+`scripts/estaciones/validacion_estaciones.py`: cada estación se compara durante horas con el
+aeropuerto del SMN (las que están a 30 km o menos) o con la mediana de sus vecinas a 40 km
+(las demás). Viento, temperatura, humedad y cambio de presión. Lo que no representa el lugar
+no se usa (queda anotado y aparece en el control de salud); lo que todavía no se pudo comparar
+se usa con la aclaración "sin validar" en la página. Arrancó con el historial guardado:
+
+| Estación | Viento | Temperatura | Presión (cambio por hora) |
+| --- | --- | --- | --- |
+| Bahía Blanca Centro | validada (0,94 del SMN, 16 h) | validada (+0,6 °C) | validada |
+| Grünbein | **no representa** (0,58 del SMN): no se usa | validada (-0,8 °C) | sin dato |
+| Bahía Blanca Noroeste | no se usaba (aficionado); 0,57 del SMN | validada (+0,5 °C) | validada |
+| Punta Alta | trabado (0) | validada (+0,7 °C) | validada |
+| Villa Ventana / Arroyo Pantanoso | validadas contra vecinas | validadas | — |
+| La Vitícola y el resto | sin validar (pocas horas) | según el caso | — |
