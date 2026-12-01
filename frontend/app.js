@@ -201,7 +201,8 @@ function avisoLlegadaHtml(av, nombre) {
   let acierto = "";
   if (ac && num(ac.de_cada_10) !== null) {
     acierto = `Acierta ${fmt(ac.de_cada_10)} de cada 10 (medido en vivo, ${fmt(ac.avisos)} avisos` +
-      (av.clase && ac.medido_con === "todas" ? ` de todas las tormentas: todavía hay pocos casos de esta fuerza` : "") + ")";
+      (av.clase && ac.medido_con === "todas" ? ` de todas las tormentas: todavía hay pocos casos de esta fuerza` : "") + ")" +
+      (num(ac.anticipacion_mediana_min) > 0 ? ` · suele avisar ~${fmt(ac.anticipacion_mediana_min)} min antes` : "");
   } else {
     acierto = "Acierto todavía sin medir";
   }
@@ -216,6 +217,20 @@ function avisoLlegadaHtml(av, nombre) {
   const margen = num(av.margen_min) !== null ? ` (± ${fmt(av.margen_min)} min)` : "";
   return `<div class="cuenta-min"><b>${esc(fmt(m))}</b><span>min</span></div>
     <div class="cuenta-txt"><strong>${esc(titulo)}</strong><br>cerca de las ${esc(hora)}${esc(margen)}<br><small>${esc(acierto)}</small>`;
+}
+
+/* Plan 2, bloque 9: cuánto trae lo que llega, en números (los que calculó la estructura;
+   si un número no está, no se inventa). */
+function cuantoLlega(loc) {
+  const a = loc && loc.al_llegar;
+  if (!a) return "";
+  const p = [];
+  const ll = a.lluvia || {}, vi = a.viento || {}, gr = a.granizo || {}, el = a.electrica || {};
+  if (num(ll.mm_h) > 0) p.push(`~${fmt(ll.mm_h, ll.mm_h < 10 ? 1 : 0)} mm/h`);
+  if (num(vi.rafaga_kmh) > 0) p.push(`ráfagas ~${fmt(vi.rafaga_kmh)} km/h`);
+  if (num(el.tasa_por_min) > 0) p.push(`${fmt(el.tasa_por_min, 1)} rayos/min`);
+  if (num(gr.grado) > 0 && gr.categoria) p.push(`granizo ${gr.categoria}`);
+  return p.join(" · ");
 }
 
 function pintarTormenta() {
@@ -251,8 +266,10 @@ function pintarTormenta() {
   const av = loc.aviso_llegada;
   // Plan 2, bloque 6 (01/12/2026): un solo aviso de llegada, con su acierto medido en vivo.
   if (av && !loc.sobre_la_localidad && !loc.encima) {
+    const cuanto = cuantoLlega(loc);
     caja.innerHTML = avisoLlegadaHtml(av, loc.nombre) +
-      (loc.resumen_al_llegar && av.tipo === "tormenta" ? `<span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
+      (cuanto ? `<span class="al-llegar">Al llegar: ${esc(cuanto)}</span>`
+        : loc.resumen_al_llegar && av.tipo === "tormenta" ? `<span class="al-llegar">Al llegar: ${esc(loc.resumen_al_llegar)}</span>` : "") + `</div>`;
     caja.classList.remove("oculto");
   } else if (min !== null && min > 2) {
     const hora = new Date(Date.now() + min * 60000);
@@ -323,6 +340,9 @@ function cifrasFenomeno(k, f, loc) {
       det.push(`Pronóstico para hoy: ${fmt(hoy.prob_lluvia)} % de probabilidad de lluvia` + (num(hoy.lluvia_mm) > 0 ? ` (~${fmt(hoy.lluvia_mm, 1)} mm)` : ""));
   } else if (k === "viento") {
     if (num(f.rafaga_kmh) !== null) dato = `ráfagas ${fmt(f.rafaga_kmh)} km/h`;
+    // Plan 2, bloque 9: de qué estación sale lo medido.
+    const est = /medida en (.+)$/.exec(f.razon || "");
+    if (est && /estaciones/.test(f.fuente || "")) det.push(`Medido en ${nombreEstacion(est[1])}`);
     if (num(f.viento_kmh) !== null) det.push(`Viento medio: ${fmt(f.viento_kmh)} km/h`);
     if (llega && num(llega.rafaga_kmh) > num(f.rafaga_kmh || 0) && minLlega !== null) det.push(`Cuando llegue la tormenta: ráfagas de ~${fmt(llega.rafaga_kmh)} km/h`);
   } else if (k === "granizo") {
