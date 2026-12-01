@@ -985,9 +985,36 @@ function pintarMeteo(intel, radar, pred) {
 async function actualizarGeneral() {
   try {
     estado.resumen = await pedir("/resumen");
+    estado.ultimaAct = Date.now();
+    $("sinConexion").classList.add("oculto");
     llenarSelector(); pintarVivo(); pintarTormenta(); pintarLocalidades(); pintarMapa(); pintarListaTormentas(); pintarTiempo();
   } catch (e) {
-    $("cielo").textContent = "Sin conexión con el servidor. Se reintenta solo.";
+    avisarDatosViejos();
+  }
+}
+
+// 30/11/2026: el celular mostraba datos de horas antes (pestaña restaurada o
+// sin conexión) como si fueran de ahora. Si no hay datos nuevos hace más de
+// 3 min se avisa arriba y se reintenta; al volver a la pestaña se pide todo.
+const CARGA_PAGINA = Date.now();
+function avisarDatosViejos() {
+  const caja = $("sinConexion");
+  caja.textContent = estado.ultimaAct
+    ? `Sin datos nuevos desde las ${horaLocal(new Date(estado.ultimaAct).toISOString())}: lo de abajo puede estar desactualizado. Reintentando…`
+    : "No se pudo conectar con el servidor. Reintentando…";
+  caja.classList.remove("oculto");
+}
+let ultimoIntento = 0;
+function refrescarSiViejo(forzar) {
+  if (document.hidden) return;
+  // Página abierta hace más de 6 h: se recarga entera (trae el código nuevo).
+  if (Date.now() - CARGA_PAGINA > 6 * 3600 * 1000) { location.reload(); return; }
+  const viejo = !estado.ultimaAct || Date.now() - estado.ultimaAct > 3 * 60 * 1000;
+  if (viejo && estado.ultimaAct) avisarDatosViejos();
+  if ((forzar || viejo) && Date.now() - ultimoIntento > 15000) {
+    ultimoIntento = Date.now();
+    if (estado.vista === "general") actualizarGeneral(); else cargarMeteo();
+    actualizarPronostico();
   }
 }
 async function actualizarPronostico() {
@@ -1052,9 +1079,13 @@ animSat = crearAnimador({
 });
 $("radarEncima").addEventListener("change", radarSobreSatelite);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { if (estado.vista === "general") actualizarGeneral(); else cargarMeteo(); }
+  if (!document.hidden) refrescarSiViejo(true);
   programar();
 });
+window.addEventListener("pageshow", () => refrescarSiViejo(true));
+window.addEventListener("focus", () => refrescarSiViejo(false));
+window.addEventListener("online", () => refrescarSiViejo(true));
+setInterval(() => refrescarSiViejo(false), 30000);
 
 actualizarGeneral();
 actualizarPronostico();

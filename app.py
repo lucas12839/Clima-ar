@@ -2830,7 +2830,7 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
     el cielo pasa a salir de la nubosidad. "Tormenta" solo queda si hay rayos o
     lluvia en el radar."""
     c = _num(codigo, 0)
-    if c is None or c < 51 or (71 <= c <= 77):
+    if c is not None and 71 <= c <= 77:
         return codigo
     final = read_json(DECISION_FILE) or {}
     tipo = final.get("tipo_tiempo") if isinstance(final.get("tipo_tiempo"), dict) else {}
@@ -2842,6 +2842,19 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
         return int(_num(f.get("grado"), 0) or 0) if isinstance(f, dict) else 0
 
     radar_lluvia, rayos = grado("lluvia"), grado("electrica")
+    # 30/11/2026 (noche): al revés también. Llovía 14 mm en Bahía y decía
+    # "Nublado" porque el modelo no daba lluvia: lo medido manda.
+    mm = (_num(lluvia_1h, 1) or 0) if lluvia_medida else 0
+    if c is None or c < 51:
+        if mm <= 0 and radar_lluvia == 0:
+            return codigo
+        if rayos > 0:
+            return 95
+        if mm >= 7.6 or radar_lluvia >= 3:
+            return 65
+        if mm >= 2.5 or radar_lluvia >= 2:
+            return 63
+        return 61
     if c >= 95 and rayos == 0 and radar_lluvia == 0:
         c = 61 if (lluvia_medida and (_num(lluvia_1h, 1) or 0) > 0) else None
         if c is None:

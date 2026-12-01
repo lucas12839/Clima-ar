@@ -29,6 +29,13 @@ def con_decision(tmp_path, monkeypatch, fenomenos):
     ({}, 3, 0.0, True, 3),                             # nublado: no se toca
     ({}, 73, 0.0, True, 73),                           # nieve: no se toca
     ({}, None, 0.0, True, None),
+    # 30/11/2026 noche: el modelo decía nublado y llovía 14 mm.
+    ({}, 3, 13.9, True, 65),                           # lluvia fuerte medida
+    ({}, 3, 2.8, True, 63),                            # moderada
+    ({}, 3, 0.6, True, 61),                            # débil
+    ({"lluvia": {"grado": 2}}, 2, 0.0, False, 63),     # sin pluviómetro, el radar ve lluvia
+    ({"electrica": {"grado": 1}}, 3, 2.0, True, 95),   # lluvia con rayos: tormenta
+    ({}, 3, 0.4, False, 3),                            # lluvia de pluviómetro no fresco: no cuenta
 ])
 def test_cielo_controlado(tmp_path, monkeypatch, fen, codigo, lluvia, medida, esperado):
     con_decision(tmp_path, monkeypatch, fen)
