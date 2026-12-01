@@ -225,7 +225,10 @@ def ambiente_gfs(lat0: float, lon0: float, dia: str) -> dict[str, dict]:
 # Un caso
 # --------------------------------------------------------------------------
 def correr_caso(caso: dict, par: dict | None = None) -> dict:
-    par = {**ind.PARAMETROS_DEFECTO, "hemisferio": "norte", **(par or {})}
+    # Los radares de EE. UU. dan dBZ reales: cortes reales (los de producción
+    # están en la escala de SINARAME; ver indicios_severos.py, 01/12/2026).
+    par = {**ind.PARAMETROS_DEFECTO, "umbral_envolvente_dbz": 35.0, "umbral_nucleo_dbz": 45.0,
+           "hemisferio": "norte", **(par or {})}
     lat0, lon0 = caso["lat"], caso["lon"]
     dia = datetime.fromisoformat(caso["dia"]).replace(tzinfo=timezone.utc)
     reportes = [r for r in reportes_anio(dia.year)

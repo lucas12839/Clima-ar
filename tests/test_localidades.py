@@ -17,7 +17,7 @@ LOCS = [
 T0 = datetime(2026, 11, 13, 6, 0, tzinfo=timezone.utc)
 
 
-def campo_con_celda(lat, lon, dbz=50.0, radio_px=6):
+def campo_con_celda(lat, lon, dbz=36.81, radio_px=6):   # 50 de la escala vieja (01/12/2026)
     c = np.zeros((512, 512), dtype=np.float32)
     x, y = latlon_to_pixel(lat, lon, 512, 512)
     yy, xx = np.ogrid[:512, :512]
@@ -52,7 +52,7 @@ class LocalidadesTest(unittest.TestCase):
     def test_confiabilidad_y_tendencia(self):
         tabla = {"global": {"20-40": {"35-40": {"casos": 195, "llego": 63, "se_desvio": 110, "se_deshizo": 22}}},
                  "por_localidad": {}}
-        conf = motor.confiabilidad_llegada("punta_alta", 30, 38, tabla)
+        conf = motor.confiabilidad_llegada("punta_alta", 30, 28.3, tabla)   # 38 de la escala vieja
         self.assertEqual(conf["base"], "region")
         self.assertAlmostEqual(conf["fraccion"], 0.32, places=2)
         self.assertEqual(motor.tendencia(55, 45), "se intensifican")

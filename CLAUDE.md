@@ -2,6 +2,7 @@
 
 ## Decisiones fijas
 - Detector de tormentas en tiempo real para Bahía Blanca. Radar RMA10 (SINARAME, ZH MAX, PNG nativo), alcance 240 km.
+- Escala de dBZ (corregida el 01/12/2026): `scripts/decodificador_rma10_dbz.py` es la ÚNICA conversión de índice de paleta a dBZ (0,445 dB por índice, -15 dBZ en el 51; medida con la leyenda oficial y el piso de ruido del radar). No escribir otra fórmula. Los cortes que se habían ajustado sobre la escala vieja están convertidos con `escala_vieja_a_dbz` (mismos píxeles); la fórmula de lluvia usa `dbz_para_lluvia` hasta recalibrar con pluviómetros (plan 2, bloque 4).
 - **Sin modelos entrenados, sin revisión manual de celdas, sin DGMR/MetNet.** Todo por reglas y física. No agregar `joblib`, `scikit-learn` ni `torch`.
 - SINARAME publica cada ~10 min y a veces llega con 30 min o más de atraso.
 - El detector corre como servicio systemd en un VPS (consulta cada 30 s). GitHub Actions solo vigila.

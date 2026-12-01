@@ -40,12 +40,18 @@ SALIDA = ROOT / "config" / "calibracion_llegadas.json"
 TOLERANCIA_MIN = 20
 CERCA_KM = 20.0
 PLAZOS = ((0, 20), (20, 40), (40, 61))
-INTENSIDAD = ((35, 40), (40, 45), (45, 99))
+# Escala corregida el 01/12/2026: 35/40/45 de antes = 26,19/29,73/33,27.
+ECO = 26.19
+INTENSIDAD = ((26.19, 29.73), (29.73, 33.27), (33.27, 99))
+# Las claves de la tabla siguen siendo las de siempre (las lee el motor de decisión).
+ETIQUETA_INTENSIDAD = {(26.19, 29.73): "35-40", (29.73, 33.27): "40-45", (33.27, 99): ">=45"}
 
 
 def balde(valor, rangos):
     for a, b in rangos:
         if a <= valor < b:
+            if rangos is INTENSIDAD:
+                return ETIQUETA_INTENSIDAD[(a, b)]
             return f"{a}-{b if b < 61 else 60}" if rangos is PLAZOS else (f"{a}-{b}" if b < 99 else f">={a}")
     return None
 
@@ -79,7 +85,7 @@ def main(argv=None) -> int:
                 cerca[loc["id"]] = nf.disco((h, w), cx, cy, CERCA_KM / km)
         c = nf.campo_limpio(d, clutter)
         obs[t] = {k: (lr._pico(c[z]), lr._pico(c[cerca[k]])) for k, (z, _, _) in zonas.items()}
-        if previo is not None and 5 <= (t - previo[0]).total_seconds() / 60 <= 30 and (c >= 35).sum() >= 30:
+        if previo is not None and 5 <= (t - previo[0]).total_seconds() / 60 <= 30 and (c >= ECO).sum() >= 30:
             gap = (t - previo[0]).total_seconds() / 60
             flujo = nf.estimar_flujo(previo[1], c, gap, km)
             if flujo["valido"]:
@@ -100,8 +106,8 @@ def main(argv=None) -> int:
         v = ventana(t, t + timedelta(minutes=eta + TOLERANCIA_MIN))
         if not v:
             continue
-        llego = any(o[k][0] >= 35 for o in v)
-        desvio = (not llego) and any(o[k][1] >= 35 for o in v)
+        llego = any(o[k][0] >= ECO for o in v)
+        desvio = (not llego) and any(o[k][1] >= ECO for o in v)
         clave = (k, balde(eta, PLAZOS), balde(dbz, INTENSIDAD))
         fila = tabla.setdefault(clave, {"casos": 0, "llego": 0, "se_desvio": 0, "se_deshizo": 0})
         fila["casos"] += 1
@@ -117,7 +123,7 @@ def main(argv=None) -> int:
         antes = 0.0
         for t in tiempos:
             ahora = obs[t][k][0]
-            if ahora >= 35 and antes < 35:
+            if ahora >= ECO and antes < ECO:
                 tot = sorpresas.setdefault(k, {"llegadas": 0, "sin_pronostico": 0})
                 tot["llegadas"] += 1
                 if not any(t - timedelta(minutes=60) <= tp < t for tp in pron_por.get(k, [])):
@@ -128,7 +134,7 @@ def main(argv=None) -> int:
         "version": "1.0.0",
         "periodo": {"desde": tiempos[0].isoformat() if tiempos else None,
                     "hasta": tiempos[-1].isoformat() if tiempos else None, "frames": len(tiempos)},
-        "criterio": {"eco_dbz": 35, "tolerancia_min": TOLERANCIA_MIN, "cerca_km": CERCA_KM},
+        "criterio": {"eco_dbz": ECO, "tolerancia_min": TOLERANCIA_MIN, "cerca_km": CERCA_KM},
         "por_localidad": {},
         "global": {},
         "llegadas_sin_pronostico": sorpresas,

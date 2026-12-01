@@ -68,8 +68,8 @@ VERSION = "1.0"
 RADAR_LAT, RADAR_LON = -38.7342, -62.1654
 RADAR_RANGE_KM = 240.0
 
-ECO_TORMENTA_DBZ = 35.0      # primer eco de tormenta (criterio usual de "inicio")
-ECO_DEBIL_DBZ = 20.0
+ECO_TORMENTA_DBZ = 26.19      # primer eco de tormenta (criterio usual de "inicio")
+ECO_DEBIL_DBZ = 15.57
 MIN_PIXELES_ECO = 3
 MARGEN_ECO_KM = 4.0
 MARGEN_NUCLEO_KM = 5.0

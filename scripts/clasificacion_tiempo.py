@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Clasificación del tiempo para Bahía Blanca (reglas físicas, sin colores).
+"""
+OJO (01/12/2026): los dBZ de esta tabla son de la escala vieja; el código
+usa los mismos cortes en la escala corregida (decodificador_rma10_dbz.py).
+Clasificación del tiempo para Bahía Blanca (reglas físicas, sin colores).
 
 Escala descriptiva, de menor a mayor:
 
@@ -40,7 +43,7 @@ TIPOS = (
     ("tormenta_potencialmente_severa", "Posible tormenta severa"),
 )
 
-ECO_MIN_DBZ = 5.0
+ECO_MIN_DBZ = 4.95
 
 # Amenazas que ya pueden subir el nivel a "potencialmente severa". Viento e
 # inundación se validaron con imágenes del SMN (3 temporales), pero con los
@@ -48,9 +51,9 @@ ECO_MIN_DBZ = 5.0
 # hasta calibrarlos con datos de SINARAME se publican como indicios en
 # evaluación, sin subir el nivel.
 AMENAZAS_CALIBRADAS = {"granizo": True, "viento": False, "inundacion": False}
-GRANIZO_DBZ = 55.0
-LINEA_DBZ = 45.0
-INUNDACION_DBZ = 40.0
+GRANIZO_DBZ = 40.35
+LINEA_DBZ = 33.27
+INUNDACION_DBZ = 29.73
 INUNDACION_MINUTOS = 60.0
 # Validado con el 7/3/2025: el radar subestima mucho la lluvia eficiente y
 # persistente (estimó 13 mm donde cayeron 290 mm); la duración la separa
@@ -126,15 +129,16 @@ def numero(valor: Any, defecto: float | None = None) -> float | None:
 def nivel_por_reflectividad(dbz: float | None, convectivo: bool) -> int:
     if dbz is None or dbz < ECO_MIN_DBZ:
         return 0
-    if dbz < 20:
+    # Cortes en la escala corregida el 01/12/2026 (antes 20/30/40/45/50).
+    if dbz < 15.57:
         return 1
-    if dbz < 30:
+    if dbz < 22.65:
         return 2
-    if dbz < 40:
+    if dbz < 29.73:
         return 3
-    if dbz < 45:
+    if dbz < 33.27:
         return 5 if convectivo else 4
-    if dbz < 50:
+    if dbz < 36.81:
         return 6
     if dbz < GRANIZO_DBZ:
         return 7

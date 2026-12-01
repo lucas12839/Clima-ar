@@ -23,11 +23,12 @@ from typing import Any
 import numpy as np
 
 import nowcast_flujo_optico as nf
+from decodificador_rma10_dbz import dbz_para_lluvia  # escala corregida 01/12/2026
 
 # Capa 2: tendencia de la reflectividad.
 TENDENCIA_SIGMA_PX = 5.0          # ~5 km: escala de una celda, no del píxel
 TENDENCIA_TAU_MIN = 20.0          # la tendencia se apaga con esta escala de tiempo
-TENDENCIA_MAX_DBZ = 8.0           # nunca cambia más de esto en total
+TENDENCIA_MAX_DBZ = 5.66  # 8 dB en la escala vieja           # nunca cambia más de esto en total
 # Capa 5: escenarios (velocidad x factor, dirección + grados).
 ESCENARIOS = [(f, d) for f in (0.8, 1.0, 1.2) for d in (-20.0, 0.0, 20.0)]
 # Confianza que baja de a poco con la edad del radar (sin cortar a los 40 min).
@@ -157,7 +158,7 @@ def pronostico(actual: np.ndarray, u: np.ndarray, v: np.ndarray, minutos: float,
     if tasa is not None and minutos > 0:
         campo = actual + cambio_total(tasa, minutos)
         campo = np.where(actual >= nf.UMBRAL_ECO_DBZ, campo, actual).astype(np.float32)
-        campo[campo < nf.UMBRAL_ECO_DBZ - 5.0] = 0.0
+        campo[campo < nf.UMBRAL_ECO_DBZ - 3.54] = 0.0
     if minutos <= 0:
         return campo.astype(np.float32)
     return nf.advectar(campo.astype(np.float32), u, v, float(minutos))
@@ -179,7 +180,7 @@ def serie(actual: np.ndarray, u: np.ndarray, v: np.ndarray, tiempos, tasa: np.nd
             return actual
         c = actual + cambio_total(tasa, t)
         c = np.where(actual >= nf.UMBRAL_ECO_DBZ, c, actual).astype(np.float32)
-        c[c < nf.UMBRAL_ECO_DBZ - 5.0] = 0.0
+        c[c < nf.UMBRAL_ECO_DBZ - 3.54] = 0.0
         return c
 
     for t in sorted(float(t) for t in tiempos):
@@ -250,8 +251,8 @@ ANVIL_DESDE_MIN = 20.0
 def a_lluvia(dbz: np.ndarray) -> np.ndarray:
     """dBZ -> mm/h (Marshall-Palmer), 0 debajo del umbral de eco."""
     d = np.nan_to_num(dbz, nan=0.0)
-    r = (10 ** (d / 10.0) / 200.0) ** (1 / 1.6)
-    r[d < nf.UMBRAL_ECO_DBZ - 5.0] = 0.0
+    r = (10 ** (dbz_para_lluvia(d) / 10.0) / 200.0) ** (1 / 1.6)
+    r[d < nf.UMBRAL_ECO_DBZ - 3.54] = 0.0
     return r
 
 

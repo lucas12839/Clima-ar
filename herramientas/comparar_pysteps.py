@@ -32,6 +32,8 @@ for _p in (ROOT, ROOT / "scripts", ROOT / "herramientas"):
 import nowcast_capas_nucleo as nc  # noqa: E402
 import nowcast_flujo_optico as nf  # noqa: E402
 import simular_huecos as sh  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from decodificador_rma10_dbz import dbz_para_lluvia  # escala corregida 01/12/2026
 
 HUECOS = (10, 20, 30, 40, 60)
 METODOS = ("hoy", "capas", "pysteps_lk", "pysteps_sprog", "pysteps_anvil", "capas_y_anvil",
@@ -39,7 +41,7 @@ METODOS = ("hoy", "capas", "pysteps_lk", "pysteps_sprog", "pysteps_anvil", "capa
 
 
 def a_lluvia(dbz):
-    r = (10 ** (np.nan_to_num(dbz) / 10.0) / 200.0) ** (1 / 1.6)
+    r = (10 ** (dbz_para_lluvia(np.nan_to_num(dbz)) / 10.0) / 200.0) ** (1 / 1.6)
     r[np.nan_to_num(dbz) < nf.UMBRAL_ECO_DBZ - 5] = 0.0
     return r
 

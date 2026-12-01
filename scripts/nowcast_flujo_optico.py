@@ -46,6 +46,7 @@ from scripts.rma10_features import (  # noqa: E402
     latlon_to_pixel,
     parse_utc,
 )
+from decodificador_rma10_dbz import dbz_para_lluvia, escala_vieja_a_dbz  # noqa: E402  escala corregida 01/12/2026
 
 RADAR_DIR = ROOT / "data" / "radar"
 ACTUAL = RADAR_DIR / "actual.png"
@@ -56,16 +57,16 @@ SALIDA = RADAR_DIR / "nowcast_flujo.json"
 CAMPO = RADAR_DIR / ".flujo_campo.npz"
 HISTORIAL_CIUDAD = RADAR_DIR / "historial_ciudad.json"
 HISTORIAL_HORAS = 8
-LLUVIA_INTENSA_DBZ = 40.0
-LLUVIA_PERSISTENTE_DBZ = 25.0
+LLUVIA_INTENSA_DBZ = 29.73
+LLUVIA_PERSISTENTE_DBZ = 19.11
 MASCARA_CLUTTER = ROOT / "config" / "clutter_rma10.png"
 
 VERSION = "flujo-optico-1.0"
 LEADS_MIN = (10, 20, 30, 60)
 PASO_ETA_MIN = 5
-UMBRAL_ECO_DBZ = 20.0
-UMBRAL_TORMENTA_DBZ = 35.0
-UMBRAL_FUERTE_DBZ = 45.0
+UMBRAL_ECO_DBZ = 15.57
+UMBRAL_TORMENTA_DBZ = 26.19
+UMBRAL_FUERTE_DBZ = 33.27
 RADIO_CIUDAD_KM = 10.0
 RADIO_CERCANIA_KM = 30.0
 MIN_PIXELES_CIUDAD = 6  # ~5 km²: evita que un píxel suelto cuente como tormenta
@@ -137,7 +138,7 @@ def cargar_mascara_clutter(shape: tuple[int, int]) -> np.ndarray:
     return mask
 
 
-CLUTTER_FUERTE_DBZ = 45.0
+CLUTTER_FUERTE_DBZ = 33.27
 CLUTTER_FUERTE_FRACCION = 0.05
 
 
@@ -203,13 +204,16 @@ def limpiar_para_localidades(dbz: np.ndarray, clutter: np.ndarray, radar_dt: dat
 
 def campo_limpio(dbz: np.ndarray, clutter: np.ndarray) -> np.ndarray:
     campo = np.nan_to_num(dbz.astype(np.float32), nan=0.0)
-    campo[campo < UMBRAL_ECO_DBZ - 5.0] = 0.0
+    campo[campo < UMBRAL_ECO_DBZ - 3.54] = 0.0   # 5 dB de la escala vieja
     campo[clutter] = 0.0
     return campo
 
 
 def a_uint8(campo: np.ndarray) -> np.ndarray:
-    return np.clip(campo / 70.0 * 255.0, 0, 255).astype(np.uint8)
+    # 01/12/2026: el flujo óptico se ajustó con la escala vieja de dBZ; se le
+    # da la imagen en esa escala para que el movimiento no cambie (0 = sin eco).
+    vieja = np.where(campo > 0, dbz_para_lluvia(campo), 0.0)
+    return np.clip(vieja / 70.0 * 255.0, 0, 255).astype(np.uint8)
 
 
 def estimar_flujo(previo: np.ndarray, actual: np.ndarray, gap_min: float, km_px: float) -> dict[str, Any]:
@@ -503,7 +507,10 @@ def actualizar_historial_ciudad(dt: datetime, dbz_ciudad: float, path: Path | No
         datos = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     except Exception:
         datos = []
-    registros = {r["utc"]: r["dbz"] for r in datos if isinstance(r, dict) and "utc" in r}
+    # 01/12/2026: los registros de antes de corregir la escala (sin "e": 2) se
+    # pasan a la escala corregida al leerlos, así no hay un salto falso.
+    registros = {r["utc"]: (r["dbz"] if r.get("e") == 2 or not r["dbz"] else round(escala_vieja_a_dbz(r["dbz"]), 1))
+                 for r in datos if isinstance(r, dict) and "utc" in r and "dbz" in r}
     registros[iso(dt)] = round(float(dbz_ciudad), 1)
     limite = dt - timedelta(hours=HISTORIAL_HORAS)
     ordenados = sorted(
@@ -511,7 +518,7 @@ def actualizar_historial_ciudad(dt: datetime, dbz_ciudad: float, path: Path | No
     )
     ordenados = [(t, v) for t, v in ordenados if limite <= t <= dt]
     try:
-        escribir_json_atomico_lista(path, [{"utc": iso(t), "dbz": v} for t, v in ordenados])
+        escribir_json_atomico_lista(path, [{"utc": iso(t), "dbz": v, "e": 2} for t, v in ordenados])
     except Exception as exc:
         print(f"AVISO: no se pudo guardar el historial de la ciudad: {exc}")
 
@@ -525,9 +532,9 @@ def actualizar_historial_ciudad(dt: datetime, dbz_ciudad: float, path: Path | No
 
 def intensidad_mm_h(dbz: float) -> float:
     """Marshall-Palmer (Z = 200 R^1.6). Subestima la lluvia tropical eficiente."""
-    if dbz < 15.0:
+    if dbz < 12.03:   # 15 en la escala vieja (01/12/2026)
         return 0.0
-    return (10 ** (dbz / 10.0) / 200.0) ** (1 / 1.6)
+    return (10 ** (dbz_para_lluvia(dbz) / 10.0) / 200.0) ** (1 / 1.6)
 
 
 def acumulado_mm(ordenados, fin: datetime, horas: float) -> float:

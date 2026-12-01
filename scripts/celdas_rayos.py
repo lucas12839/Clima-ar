@@ -195,7 +195,7 @@ def probabilidades(lista: list[dict], u: np.ndarray | None, v: np.ndarray | None
 # ---------------------------------------------------------------------------
 
 PARAMETROS_RADAR = {
-    "umbral_dbz": 35.0,
+    "umbral_dbz": 26.19,  # 35 en la escala vieja (01/12/2026)
     "min_pixeles": 4,
     "distancia_union_rayos_km": 15.0,   # celda del radar movida a "ahora" <-> celda de rayos
     "error_por_minuto_km": 0.25,        # error del lugar que crece con el atraso del radar
@@ -207,7 +207,7 @@ PARAMETROS_RADAR = {
 
 
 def celdas_radar(campo: np.ndarray, u: np.ndarray | None, v: np.ndarray | None, km_px: float,
-                 umbral_dbz: float = 35.0, min_pixeles: int = 4) -> list[dict[str, Any]]:
+                 umbral_dbz: float = 26.19, min_pixeles: int = 4) -> list[dict[str, Any]]:
     """Cada núcleo de >= umbral dBZ de la imagen del radar con su forma y su movimiento."""
     import cv2
 

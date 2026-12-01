@@ -32,7 +32,7 @@ ARCO_LLEGADA_MAX_MIN = 60.0
 # las sierras).
 SOBRE_LOCALIDAD_RAYOS_MIN = 0.7
 SOBRE_LOCALIDAD_EXCLUIDAS = ("sierra_de_la_ventana",)
-FLUJO_DBZ_MIN = 40.0
+FLUJO_DBZ_MIN = 29.73
 GOES = BASE / "data/ia/goes19_intelligence.json"
 SUPERFICIE = BASE / "data/ia/estaciones/senales_superficie.json"
 FLUJO_CONF_MIN = 0.5
@@ -295,7 +295,7 @@ def optical_flow_evidence(flujo, nowcast):
     if eta is None or eta > 60 or dbz < FLUJO_DBZ_MIN or conf < FLUJO_CONF_MIN:
         return 0.0, False, resumen
     cercania = clamp(1.0 - eta / 90.0)
-    fuerza = 1.0 if dbz >= 45 else 0.7
+    fuerza = 1.0 if dbz >= 33.27 else 0.7   # 45 en la escala vieja
     score = clamp(conf * cercania * fuerza)
     return score, score > 0, resumen
 
@@ -439,7 +439,9 @@ def confiabilidad_llegada(loc_id, eta, dbz, tabla=None):
     if tabla is None:
         tabla = load(CALIBRACION_LLEGADAS) if CALIBRACION_LLEGADAS.exists() else {}
     plazo = "0-20" if eta < 20 else ("20-40" if eta < 40 else "40-60")
-    inten = "35-40" if dbz < 40 else ("40-45" if dbz < 45 else ">=45")
+    # Claves de la tabla de calibración (config/calibracion_llegadas.json), que
+    # se arman con la escala vieja; los cortes van en la corregida (01/12/2026).
+    inten = "35-40" if dbz < 29.73 else ("40-45" if dbz < 33.27 else ">=45")
     for fuente, base in (("localidad", ((tabla.get("por_localidad") or {}).get(loc_id) or {})),
                          ("region", tabla.get("global") or {})):
         fila = (base.get(plazo) or {}).get(inten)
@@ -525,8 +527,13 @@ def tipo_por_localidades(flujo, rayos, ambiente, radar_ok, sincronizado):
         ev["nombre"] = d.get("nombre", loc_id)
         ev["velocidad_local_kmh"] = finite(lleg.get("velocidad_local_kmh"))
         ev["dbz_entorno_20km"] = finite(lleg.get("dbz_entorno_20km"))
-        ev["tendencia"] = tendencia(ev["dbz_entorno_20km"],
-                                    finite((previas.get(loc_id) or {}).get("dbz_entorno_20km")))
+        ev["escala_dbz"] = 2   # escala corregida el 01/12/2026
+        previa = previas.get(loc_id) or {}
+        dbz_previo = finite(previa.get("dbz_entorno_20km"))
+        if dbz_previo and previa.get("escala_dbz") != 2:   # ciclo de antes de la corrección
+            from decodificador_rma10_dbz import escala_vieja_a_dbz
+            dbz_previo = escala_vieja_a_dbz(dbz_previo)
+        ev["tendencia"] = tendencia(ev["dbz_entorno_20km"], dbz_previo)
         ev["velocidad_eco_kmh"] = finite(lleg.get("velocidad_eco_kmh"))
         ev["acumulado_radar_mm"] = {"1h": d.get("lluvia_1h_mm"), "3h": d.get("lluvia_3h_mm"),
                                     "6h": d.get("lluvia_6h_mm")}
@@ -604,7 +611,7 @@ def sobre_la_localidad(loc_id, celdas, radar_al_dia):
             "validacion": "simulación final: de cada 100 avisos sobraron 2 a 9"}
 
 
-TENDENCIA_DBZ = 5.0
+TENDENCIA_DBZ = 3.54  # 5 dB en la escala vieja (01/12/2026)
 
 
 def tendencia(actual, previo):

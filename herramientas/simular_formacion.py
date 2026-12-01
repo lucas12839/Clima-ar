@@ -36,7 +36,7 @@ from goes19 import formacion, state as st  # noqa: E402
 from goes19.goes19_engine import latest_product_object  # noqa: E402
 
 HISTORICO = BASE / "data" / "radar" / "historico"
-NUCLEO_DBZ = 40.0
+NUCLEO_DBZ = 29.73
 NUCLEO_MIN_PX = 10
 
 

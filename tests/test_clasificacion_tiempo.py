@@ -3,6 +3,20 @@ import unittest
 import clasificacion_tiempo as ct
 
 
+# 01/12/2026: la escala de dBZ se corrigió (decodificador_rma10_dbz.py). Los
+# valores de estas pruebas están escritos en la escala vieja; V() los pasa a
+# la corregida, así cada prueba sigue probando lo mismo.
+from decodificador_rma10_dbz import escala_vieja_a_dbz as _V  # noqa: E402
+
+
+def V(x):
+    return None if x is None else _V(float(x))
+
+
+def _convertir(d):
+    return {k: (V(v) if k.startswith("dbz") and isinstance(v, (int, float)) else v) for k, v in d.items()}
+
+
 def base(**kw):
     datos = dict(
         dbz_ciudad=0.0, dbz_llegada=None, eta_llegada_min=None, dbz_region=0.0,
@@ -10,7 +24,7 @@ def base(**kw):
         minutos_lluvia_intensa=0.0,
     )
     datos.update(kw)
-    return ct.clasificar(**datos)
+    return ct.clasificar(**_convertir(datos))
 
 
 class EscalaTest(unittest.TestCase):

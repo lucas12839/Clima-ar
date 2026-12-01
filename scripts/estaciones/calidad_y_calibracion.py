@@ -159,7 +159,7 @@ def desacuerdo_lluvia(est_1h: float | None, radar_1h_sin_corregir: float | None,
     radar_1h = radar_1h_sin_corregir * factor
     if radar_1h >= RADAR_LLUEVE_1H_MM and est_1h <= 0.0:
         return f"el radar ve ~{radar_1h:.0f} mm en la última hora encima y la estación marca 0"
-    if est_1h >= ESTACION_LLUEVE_1H_MM and radar_1h <= RADAR_SECO_1H_MM and (radar_entorno_dbz or 0) < 20:
+    if est_1h >= ESTACION_LLUEVE_1H_MM and radar_1h <= RADAR_SECO_1H_MM and (radar_entorno_dbz or 0) < 15.57:  # 20 en la escala vieja
         return f"la estación marca {est_1h:.0f} mm y el radar no ve lluvia cerca"
     return None
 

@@ -105,7 +105,7 @@ class MotorFlujoTest(unittest.TestCase):
 
     def test_llegada_de_lluvia_en_el_umbral_no_suma(self):
         score, ok, _ = motor.optical_flow_evidence(
-            self.flujo(10, dbz=37.0), {"frame_actual_utc": "2026-11-19T05:00:00Z"}
+            self.flujo(10, dbz=27.6), {"frame_actual_utc": "2026-11-19T05:00:00Z"}
         )
         self.assertFalse(ok)
         self.assertEqual(score, 0.0)

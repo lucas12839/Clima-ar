@@ -41,7 +41,7 @@ from goes19 import geospatial as geo  # noqa: E402
 from goes19 import goes19_engine as ge  # noqa: E402
 
 BAHIA = {"id": "bahia_blanca", "lat": -38.7183, "lon": -62.2663}
-UMBRAL_DBZ = 45.0
+UMBRAL_DBZ = 33.27
 MIN_PIXELES_TORMENTA = 300
 MIN_PIXELES_BAHIA = 15
 RADIO_BAHIA_KM = 30.0
