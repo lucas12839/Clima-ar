@@ -3042,8 +3042,14 @@ def _viento_mismo_dato(item: dict[str, Any]) -> None:
             # La misma regla de la tarjeta (indices_fenomenos.viento_por_estaciones).
             ev = fen.viento_por_estaciones({"rafaga_max_kmh": v.get("rafaga_kmh"),
                                             "viento_max_kmh": v.get("viento_kmh")}) or {}
-            if ev.get("grado") is not None and not str(v.get("razon") or "").startswith("frente"):
-                v["grado"], v["categoria"] = ev["grado"], ev.get("categoria", v.get("categoria"))
+            if (ev.get("grado") is not None and ev["grado"] != v.get("grado")
+                    and not str(v.get("razon") or "").startswith("frente")):
+                # Otra lectura, otro grado. La confirmación (dos fuentes) la decidió la
+                # cadena con todas las estaciones: un severo sin confirmar sigue "posible".
+                cat = fen.CATEGORIAS["viento"].get(ev["grado"], v.get("categoria"))
+                if ev["grado"] == 4 and v.get("confirmado") is False:
+                    cat = "posible " + cat
+                v["grado"], v["categoria"] = ev["grado"], cat
         except Exception:
             pass
     else:

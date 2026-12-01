@@ -334,6 +334,13 @@ def resumir(estaciones: list[dict]) -> dict[str, Any]:
         # aunque fuera de Sierra de la Ventana).
         "viento_estacion": quien("viento_kmh"),
         "rafaga_estacion": quien("rafaga_kmh"),
+        # Segunda fuente para un viento severo (01/12/2026, regla "severo solo con dos
+        # fuentes"): cuántas OTRAS estaciones (no la de la ráfaga más alta) miden viento
+        # fuerte (ráfaga de 70 o más, o viento medio de 45 o más).
+        "otras_con_viento_fuerte": sum(
+            1 for e in estaciones
+            if not _es_cwop(e) and e["nombre"] != quien("rafaga_kmh")
+            and ((e.get("rafaga_kmh") or 0) >= 70.0 or (e.get("viento_kmh") or 0) >= 45.0)),
         "frente_de_rafagas": any(e["frente_de_rafagas"] for e in estaciones),
         "con_frente_de_rafagas": [e["nombre"] for e in estaciones if e["frente_de_rafagas"]],
     }
@@ -476,6 +483,10 @@ VECINAS_MIN = 2
 TEMP_VECINAS_C = 7.0          # más lejos que esto de la mediana de las vecinas
 TEMP_SALTO_C = 6.0            # en 20 min o menos
 TEMP_TRABADA_MIN_MEDICIONES = 12
+REF_RAFAGA = "BAHIA BLANCA AERO"
+RAFAGA_FACTOR_MAX = 1.8
+RAFAGA_REF_MIN_KMH = 20.0
+RAFAGA_REF_KM = 30.0
 
 
 def temperaturas_trabadas(historial: dict[str, list[dict]], ahora: datetime) -> list[str]:
@@ -557,6 +568,23 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
             descartar(e, "temperatura_c",
                       f"{e['temperatura_c']:.1f} °C, a más de {TEMP_VECINAS_C:g} °C de las vecinas "
                       f"({_mediana(vecinas):.1f} °C)")
+
+    # Ráfaga contra el viento medio oficial (01/12/2026, 20:18: Centro marcó 92 km/h con
+    # 42 de viento medio en el aeropuerto; lo estimado fue 65-70). Una ráfaga es como mucho
+    # ~1,8 veces el viento medio en una llanura (la única ráfaga oficial del día: 52 con 29,5
+    # = 1,76). Más que eso, a 30 km o menos del aeropuerto y con viento de verdad, no se usa.
+    ref = next((o for o in estaciones if o["nombre"] == REF_RAFAGA and o.get("viento_kmh") is not None
+                and frescura.es_fresca(o.get("utc"), o.get("red") or "smn", ahora)), None)
+    if ref is not None and ref["viento_kmh"] >= RAFAGA_REF_MIN_KMH and ref.get("lat") is not None:
+        tope = RAFAGA_FACTOR_MAX * ref["viento_kmh"]
+        for e in estaciones:
+            if (e is ref or e.get("rafaga_kmh") is None or e.get("lat") is None
+                    or distancia_km(e["lat"], e["lon"], ref["lat"], ref["lon"]) > RAFAGA_REF_KM):
+                continue
+            if e["rafaga_kmh"] > tope:
+                descartar(e, "rafaga_kmh",
+                          f"ráfaga de {e['rafaga_kmh']:.0f} km/h, más de {RAFAGA_FACTOR_MAX:g} veces el viento "
+                          f"medio oficial ({ref['viento_kmh']:.0f} km/h en el aeropuerto): sin confirmar")
 
     # Validación de cada estación contra el SMN o sus vecinas, durante horas
     # (01/12/2026, validacion_estaciones.py). Lo que no representa no se usa.
