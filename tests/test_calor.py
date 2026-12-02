@@ -136,3 +136,24 @@ def test_pagina_muestra_solo_calor_fresco(monkeypatch):
     assert app._calor() is None                           # viejo: no se muestra
     datos.update(generado_utc=ahora.isoformat(), estado="sin_calor")
     assert app._calor() is None
+
+
+def test_rayos_severa_se_controla_con_rayos_que_siguen_y_guarda_que_vino_despues():
+    from datetime import datetime, timedelta, timezone
+    t0 = datetime(2026, 12, 5, 18, tzinfo=timezone.utc)
+    ep = {"h": "rayos_severa", "loc": "bahia_blanca", "desde": t0.isoformat(),
+          "hasta": (t0 + timedelta(minutes=60)).isoformat(), "dice": {"grado": 4}}
+    obs = [{"t": (t0 + timedelta(minutes=m)).isoformat(), "rayos_30": {"bahia_blanca": n},
+            "est": {"bahia_blanca": {"raf": 40.0, "mm1h": 2.0}}} for m, n in ((5, 120), (20, 35), (40, 4))]
+    r = v.resolver_estacion(ep, obs)
+    assert r["resultado"] == "cumplido" and r["despues"] == "solo_rayos" and r["rayos_30km_10min_max"] == 35
+    obs[1]["est"]["bahia_blanca"]["raf"] = 75.0
+    obs[1]["rayos_30"]["bahia_blanca"] = 3
+    r = v.resolver_estacion(ep, obs)
+    assert r["resultado"] == "no_cumplido" and r["despues"] == "rafaga"
+    estado = {}
+    v.acumular(estado, [{"h": "rayos_severa", "resultado": "cumplido", "despues": "solo_rayos", "hasta": t0.isoformat()},
+                        {"h": "rayos_severa", "resultado": "cumplido", "despues": "rafaga", "hasta": t0.isoformat()}],
+               [], t0)
+    res = v.resumen(estado, t0)["herramientas"]["rayos_severa"]
+    assert res["despues"] == {"solo_rayos": 1, "rafaga": 1} and res["casos"] == 2

@@ -141,12 +141,22 @@ class SeveroTest(unittest.TestCase):
         r = fen.evaluar(radar=radar(dbz_ciudad=Real(57)), ambiente={"freezing_level_height": 4800})
         self.assertEqual(r["fenomenos"]["granizo"]["categoria"], "posible")
 
-    def test_salto_de_rayos(self):
-        # Tormenta ya activa (1,5 rayos/min) que pasa a 4: salto, confirmado por el núcleo de 52 dBZ.
+    def test_salto_de_rayos_no_sube_el_nivel(self):
+        # 02/12/2026 (medido con herramientas/medir_salto_rayos.py): el salto no anticipa nada
+        # más que tener muchos rayos. Queda como dato, sin decir "granizo o ráfagas".
         r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)),
                         rayos={"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 1.5})
+        e = r["fenomenos"]["electrica"]
+        self.assertEqual(e["grado"], 3)
+        self.assertTrue(e["salto"])
+        self.assertTrue(any("aumento brusco" in x for x in e["razones"]))
+        self.assertFalse(any("granizo" in x or "ráfaga" in x for x in e["razones"]))
+
+    def test_severa_son_rayos_muy_frecuentes(self):
+        r = fen.evaluar(radar=radar(dbz_ciudad=Real(52)), rayos={"tasa_30km_por_min": 12.0,
+                                                                "tasa_30km_previa_por_min": 11.0})
         self.assertEqual(r["fenomenos"]["electrica"]["grado"], 4)
-        self.assertTrue(r["fenomenos"]["electrica"]["salto"])
+        self.assertFalse(r["fenomenos"]["electrica"]["salto"])
 
     def test_tormenta_que_llega_no_es_salto(self):
         # Bloque 7: pasar de 0 a 4 rayos/min a <= 30 km es una tormenta que entra, no un salto.
@@ -155,11 +165,12 @@ class SeveroTest(unittest.TestCase):
         self.assertEqual(r["fenomenos"]["electrica"]["grado"], 3)
         self.assertFalse(r["fenomenos"]["electrica"]["salto"])
 
-    def test_salto_sin_segunda_fuente_queda_en_frecuente(self):
-        rayos = {"tasa_30km_por_min": 4.0, "tasa_30km_previa_por_min": 1.5}
+    def test_muy_frecuentes_sin_segunda_fuente_queda_en_frecuente(self):
+        rayos = {"tasa_30km_por_min": 12.0, "tasa_30km_previa_por_min": 4.0}
         r = fen.evaluar(radar=radar(dbz_ciudad=Real(42)), rayos=rayos, satelite={"min_c_15km": -50.0})
         self.assertEqual(r["fenomenos"]["electrica"]["grado"], 3)
         self.assertEqual(r["fenomenos"]["electrica"]["categoria"], "frecuente")
+        self.assertTrue(any("sin núcleo fuerte" in x for x in r["fenomenos"]["electrica"]["razones"]))
         r = fen.evaluar(radar=radar(dbz_ciudad=Real(42)), rayos=rayos, satelite={"min_c_15km": -63.0})
         self.assertEqual(r["fenomenos"]["electrica"]["grado"], 4)
 

@@ -520,6 +520,13 @@ function pintarAciertos() {
     if (num(h.casos)) det.push(`${fmt(h.casos)} casos`);
     if (num(h.anticipacion_mediana_min) !== null) det.push(`avisa ~${fmt(h.anticipacion_mediana_min)} min antes`);
     if (num(h.pasaron) && num(h.pasaron_avisadas_pct) !== null) det.push(`de ${fmt(h.pasaron)} que pasaron, ${fmt(h.pasaron_avisadas_pct)} % tuvo aviso`);
+    // Rayos "severa": qué vino después (pedido de Lucas, 02/12/2026), solo lo medido.
+    const DESPUES = { solo_rayos: "solo rayos", lluvia_fuerte: "lluvia fuerte", rafaga: "ráfaga de 70 km/h o más",
+                      rafaga_y_lluvia_fuerte: "ráfaga y lluvia fuerte", sin_estacion: "sin estación que lo mida" };
+    if (h.despues && typeof h.despues === "object") {
+      const partes = Object.entries(h.despues).map(([k, v]) => `${DESPUES[k] || k}: ${fmt(v)}`);
+      if (partes.length) det.push("Después vino: " + partes.join(", "));
+    }
     det.push("Se controla: " + (h.que_se_controla || ""));
     return `<li data-e="${esc(h.estado || "")}"><b>${esc(h.nombre || h.id)}</b><span class="ac-num">${esc(n)}</span><small>${esc(det.join(" · "))}</small></li>`;
   }).join("");

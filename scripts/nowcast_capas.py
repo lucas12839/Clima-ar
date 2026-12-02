@@ -158,8 +158,11 @@ def tendencia_tormentas(goes: dict) -> list[dict[str, Any]]:
                 senales_crece.append(f"tope que se enfría {enfr} °C en 10 min")
             elif enfr <= -4.0:
                 senales_baja.append(f"tope que se calienta {abs(enfr)} °C en 10 min")
+        # 02/12/2026: el salto de rayos ya no cuenta como "creciendo": medido con las tormentas
+        # guardadas (herramientas/medir_salto_rayos.py), después de un salto el radar creció
+        # 5 dBZ el 24 % de las veces, contra 31 % de las tormentas con muchos rayos sin salto.
         if salto.get("salto"):
-            senales_crece.append("salto de rayos")
+            pass
         elif isinstance(dfrdt, (int, float)) and (rayos.get("tasa_por_min") or 0) >= 1.0:
             if dfrdt <= -1.0:
                 senales_baja.append("rayos en caída")

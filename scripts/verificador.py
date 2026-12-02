@@ -98,6 +98,8 @@ FENOMENO_PLAZO_MIN = 60.0
 SOBRE_PLAZO_MIN = 30.0         # "sobre la localidad en los próximos 30 min"
 SOBRE_MARGEN_KM = 4.0          # error de ubicación de los rayos del GLM (igual que celdas_localidad)
 TOLERANCIA_LLEGADA_MIN = 20.0
+RAYOS_SEVERA_KM = 30.0          # misma distancia que el índice de tormenta eléctrica
+RAYOS_SIGUEN_10MIN = 20         # 2 rayos por minuto ("frecuente")
 AGRUPAR_MIN = 25.0             # avisos seguidos de lo mismo = un aviso
 HUECO_RADAR_MAX_MIN = 30.0     # imágenes más separadas: no se sabe qué pasó
 SECO_ANTES_MIN = 60.0          # una llegada nueva: sin eco la hora anterior
@@ -140,8 +142,13 @@ HERRAMIENTAS: dict[str, dict[str, str]] = {
                "que_se_controla": "que la estación de la localidad mida ese nivel o más en la hora siguiente"},
     "lluvia_radar": {"nombre": "Nivel de lluvia por radar",
                      "que_se_controla": "que el pluviómetro de la localidad mida ese nivel o más en la hora siguiente"},
-    "rayos_severa": {"nombre": "Rayos \"severa\"",
-                     "que_se_controla": "que la localidad mida ráfaga de 70 km/h o lluvia fuerte en la hora siguiente"},
+    # 02/12/2026: "severa" son rayos muy frecuentes (ya no el salto). Se controla que la actividad
+    # eléctrica siga (que no sea un destello falso del satélite) y se guarda qué vino después en
+    # la localidad: ráfaga de 70 km/h, lluvia fuerte o solo rayos (pedido de Lucas).
+    "rayos_severa": {"nombre": "Rayos \"severa\" (muy frecuentes)",
+                     "que_se_controla": "que sigan cayendo rayos frecuentes (2 o más por minuto) a 30 km de la "
+                                        "localidad en la hora siguiente; aparte se cuenta qué vino después "
+                                        "(ráfaga de 70 km/h, lluvia fuerte o solo rayos)"},
     "granizo": {"nombre": "Nivel de granizo",
                 "que_se_controla": "no hay medición automática de granizo"},
     "calor": {"nombre": "Advertencia por calor (con días pronosticados)",
@@ -263,8 +270,10 @@ def zonas_localidades() -> dict[str, tuple[float, float, float]]:
     return salida
 
 
-def rayos_por_localidad(rayos: dict, ahora: datetime, zonas: dict) -> dict[str, int] | None:
-    """Rayos de los últimos 10 min a radio + 4 km de cada localidad (None: datos viejos)."""
+def rayos_por_localidad(rayos: dict, ahora: datetime, zonas: dict,
+                        radio_fijo_km: float | None = None) -> dict[str, int] | None:
+    """Rayos de los últimos 10 min a radio + 4 km de cada localidad, o a `radio_fijo_km`
+    (None: datos viejos)."""
     if not fresco(rayos.get("actualizado_utc"), ahora, EDAD_RAYOS_MAX_MIN):
         return None
     t0 = ahora.timestamp() - 600.0
@@ -276,7 +285,7 @@ def rayos_por_localidad(rayos: dict, ahora: datetime, zonas: dict) -> dict[str, 
         if None in (la, lo, t) or not t0 <= t <= ahora.timestamp() + 60:
             continue
         for k, (zla, zlo, radio) in zonas.items():
-            if km(la, lo, zla, zlo) <= radio + SOBRE_MARGEN_KM:
+            if km(la, lo, zla, zlo) <= (radio_fijo_km if radio_fijo_km is not None else radio + SOBRE_MARGEN_KM):
                 salida[k] += int(num(r[3]) or 1) if len(r) > 3 else 1
     return salida
 
@@ -308,9 +317,13 @@ def observar(ahora: datetime, capas: dict, radar: dict, sup: dict, rayos: dict) 
     n = rayos_10min(rayos, ahora)
     if n is not None:
         obs["rayos_10min"] = n
-    rl = rayos_por_localidad(rayos, ahora, zonas_localidades())
+    zonas = zonas_localidades()
+    rl = rayos_por_localidad(rayos, ahora, zonas)
     if rl is not None:
         obs["rayos_loc"] = rl
+    r30 = rayos_por_localidad(rayos, ahora, zonas, RAYOS_SEVERA_KM)
+    if r30 is not None:
+        obs["rayos_30"] = r30
     return obs
 
 
@@ -622,11 +635,22 @@ def resolver_estacion(ep: dict, obs: list[dict]) -> dict:
     if ep["h"] == "rayos_severa":
         rafs = [e["raf"] for e in lista if "raf" in e]
         mms = [e["mm1h"] for e in lista if "mm1h" in e]
-        if not rafs and not mms:
-            return {"resultado": "sin_datos"}
-        hubo = (rafs and max(rafs) >= RAFAGA_SEVERA_KMH) or (mms and grado_lluvia(max(mms)) >= 3)
-        return {"resultado": "cumplido" if hubo else "no_cumplido",
-                "rafaga_max_kmh": max(rafs) if rafs else None, "mm_1h_max": max(mms) if mms else None}
+        raf_fuerte = bool(rafs) and max(rafs) >= RAFAGA_SEVERA_KMH
+        lluvia_fuerte = bool(mms) and grado_lluvia(max(mms)) >= 3
+        despues = ("sin_estacion" if not rafs and not mms else
+                   "rafaga_y_lluvia_fuerte" if raf_fuerte and lluvia_fuerte else
+                   "rafaga" if raf_fuerte else "lluvia_fuerte" if lluvia_fuerte else "solo_rayos")
+        # ¿Siguieron los rayos frecuentes? (desde 10 min después de que se vio, para no contar
+        # los mismos rayos que lo hicieron "severa").
+        r30 = [(o.get("rayos_30") or {}).get(ep["loc"]) for o in obs if "rayos_30" in o
+               and desde + timedelta(minutes=10) <= (parse(o.get("t")) or desde) <= hasta]
+        r30 = [x for x in r30 if x is not None]
+        base = {"despues": despues, "rafaga_max_kmh": max(rafs) if rafs else None,
+                "mm_1h_max": max(mms) if mms else None}
+        if len(r30) < 2:
+            return {"resultado": "sin_datos", **base}
+        return {"resultado": "cumplido" if max(r30) >= RAYOS_SIGUEN_10MIN else "no_cumplido",
+                "rayos_30km_10min_max": max(r30), **base}
     return {"resultado": "sin_forma_de_medir"}
 
 
@@ -712,6 +736,9 @@ def acumular(estado: dict, hechos: list[dict], omis: list[dict], ahora: datetime
     for c in hechos:
         a = acc.setdefault(c["h"], {})
         a[c["resultado"]] = a.get(c["resultado"], 0) + 1
+        if c.get("despues"):
+            d = a.setdefault("despues", {})
+            d[c["despues"]] = d.get(c["despues"], 0) + 1
         if c["resultado"] == "cumplido" and c.get("anticipacion_min") is not None:
             lista = a.setdefault("anticipaciones", [])
             lista.append(c["anticipacion_min"])
@@ -755,6 +782,8 @@ def resumen(estado: dict, ahora: datetime) -> dict:
         if h in LLEGADAS or h.startswith("llegada") or h.startswith("formacion"):
             item["anticipacion_mediana_min"] = _mediana(ants)
             item["cumplidos_tarde"] = tarde
+        if a.get("despues"):
+            item["despues"] = dict(a["despues"])   # qué vino después (rayos "severa")
         pas_av, pas_sin = a.get("pasaron_avisadas", 0), a.get("pasaron_sin_aviso", 0)
         if pas_av + pas_sin:
             item["pasaron"] = pas_av + pas_sin
@@ -797,7 +826,8 @@ def guardar_casos(hechos: list[dict], omis: list[dict], carpeta: Path = CASOS) -
 # reglas distintas. 02/12/2026 (plan 2, bloque 8): los grados del aviso de formación ahora
 # usan el índice de elevación corregido con la estación (antes, el del GFS).
 REGLAS_HERRAMIENTAS = {"formacion_posible": "indice_corregido_2026-12-02",
-                       "formacion_se_forma": "indice_corregido_2026-12-02"}
+                       "formacion_se_forma": "indice_corregido_2026-12-02",
+                       "rayos_severa": "muy_frecuentes_2026-12-02"}
 
 
 def reiniciar_reglas_nuevas(estado: dict) -> list[str]:

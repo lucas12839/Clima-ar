@@ -17,8 +17,9 @@ El 0 no es un nivel: quiere decir que el fenómeno no está.
              tope frío o rayos) · 4 severo (>= 60, tope muy frío Y muchos rayos: >= 2 cm)
              (dBZ reales, escala corregida el 01/12/2026; bloque 7 del plan 2)
   electrica  1 aislada · 2 moderada (0,5-2 rayos/min) · 3 frecuente (>= 2/min) · 4 severa
-             (salto de rayos de una tormenta que ya estaba activa, confirmado por un
-             núcleo de granizo o un tope muy frío)
+             (rayos muy frecuentes, >= 10/min, desde el 02/12/2026; antes salto de rayos;
+             confirmado por un
+             núcleo fuerte en el radar o un tope muy frío)
 
 La calificación general es el nivel más alto y dice de qué fenómeno se trata. El resumen
 informa la combinación real ("Viento fuerte, sin lluvia").
@@ -99,6 +100,21 @@ RAYOS_FRECUENTES_MIN = 2.0
 # antes 48 veces "severa" (10 % de las imágenes con rayos, 7 días), ahora 13 (2,8 %, 4
 # días); una de ellas, Bahía Blanca el 30/11 a las 21:10, 50 min antes de la ráfaga de
 # 82 km/h medida en Bahía Centro.
+#
+# 02/12/2026 (pedido de Lucas: "una tormenta eléctrica intensa puede ser solo rayos, o rayos y
+# lluvia"): herramientas/medir_salto_rayos.py midió qué vino DESPUÉS de cada salto en las
+# tormentas guardadas del 20/11 al 02/12 (la misma tormenta, radar en los 30 min siguientes y
+# estaciones a 25 km en la hora siguiente), contra tormentas con >= 3 rayos/min SIN salto:
+#   - núcleo nuevo de 55 dBZ: 9 de 31 con salto (29 %) contra 43 de 171 sin salto (25 %);
+#   - el radar crece 5 dBZ: 24 % con salto contra 31 % sin salto;
+#   - ráfaga de 70 km/h: 1 de 20 con estación cerca (5 %) contra 4 de 75 (5 %);
+#   - nada de eso (solo rayos): 38 % con salto contra 42 % sin salto.
+# El salto no anticipa nada más que tener muchos rayos: ya no sube el nivel ni dice "puede
+# traer granizo o ráfagas". Queda como dato ("aumento brusco de rayos"). "Severa" pasa a ser
+# lo que mide el índice: rayos MUY frecuentes (10 o más por minuto a <= 30 km, el umbral de
+# tormenta con actividad eléctrica intensa de Schultz y otros; en las tormentas guardadas,
+# más rayos que 9 de cada 10 imágenes con rayos), con una segunda fuente (radar o satélite).
+RAYOS_MUY_FRECUENTES_MIN = 10.0
 RAYOS_SALTO_FACTOR = 2.0         # la tasa se duplica frente a los 10 min previos
 RAYOS_SALTO_MIN = 3.0            # ...hasta al menos 3 rayos por minuto
 RAYOS_SALTO_PREVIA_MIN = 1.0     # ...en una tormenta que ya tenía >= 1 rayo por minuto
@@ -516,6 +532,8 @@ def electrica(rayos: dict[str, Any]) -> dict[str, Any]:
         grado = 2
     else:
         grado = 3
+    if tasa >= RAYOS_MUY_FRECUENTES_MIN:
+        grado = 4
     if grado:
         razones.append(f"{tasa:.1f} rayos por minuto a menos de {RAYOS_CERCA_KM:.0f} km")
     salto = (
@@ -525,17 +543,17 @@ def electrica(rayos: dict[str, Any]) -> dict[str, Any]:
         and tasa >= RAYOS_SALTO_FACTOR * tasa_previa
     )
     if salto:
-        grado = 4
-        razones.append(f"salto brusco de rayos ({tasa_previa:.1f} → {tasa:.1f} por minuto): "
-                       "la tormenta se intensifica, puede traer granizo o ráfagas")
+        # Solo el dato: medido, no anticipa granizo ni ráfagas más que tener muchos rayos.
+        razones.append(f"aumento brusco de rayos ({tasa_previa:.1f} → {tasa:.1f} por minuto)")
     return _evaluacion("electrica", grado, "goes19", razones, True,
                        {"tasa_por_min": round(tasa, 2), "salto": bool(salto)})
 
 
 def confirmar_electrica(ev: dict[str, Any], dbz_nucleo: float | None, sat: dict[str, Any] | None) -> dict[str, Any]:
-    """"Severa" por salto de rayos necesita una segunda fuente (bloque 7): núcleo de
-    granizo en el radar (>= 50 dBZ reales) o tope muy frío en el satélite (<= -60 °C).
-    Sin ninguna de las dos, queda en "frecuente"."""
+    """"Severa" (rayos muy frecuentes) necesita una segunda fuente (bloque 7): núcleo fuerte
+    en el radar (>= 50 dBZ reales) o tope muy frío en el satélite (<= -60 °C). El detector
+    de rayos del satélite a veces marca destellos falsos. Sin ninguna de las dos, queda en
+    "frecuente"."""
     if ev.get("grado") != 4:
         return ev
     dbz = numero(dbz_nucleo)
@@ -548,7 +566,7 @@ def confirmar_electrica(ev: dict[str, Any], dbz_nucleo: float | None, sat: dict[
         return dict(ev, razones=list(ev["razones"]) + [f"topes de nube muy fríos ({tope:.0f} °C, GOES-19)"])
     extra = {k: v for k, v in ev.items() if k in ("tasa_por_min", "salto")}
     return _evaluacion("electrica", 3, ev["fuente"], list(ev["razones"]) + [
-        "sin núcleo de granizo ni tope muy frío que lo confirme: queda en frecuente"], True, extra)
+        "sin núcleo fuerte en el radar ni tope muy frío que lo confirme: queda en frecuente"], True, extra)
 
 
 # --------------------------------------------------------------------------
