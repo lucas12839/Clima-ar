@@ -575,6 +575,17 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
     # = 1,76). Más que eso, a 30 km o menos del aeropuerto y con viento de verdad, no se usa.
     ref = next((o for o in estaciones if o["nombre"] == REF_RAFAGA and o.get("viento_kmh") is not None
                 and frescura.es_fresca(o.get("utc"), o.get("red") or "smn", ahora)), None)
+    # 02/12/2026 (Lucas vio 63 km/h de ráfaga con poco viento): el parte sinóptico del aeropuerto
+    # de las 08 UTC dio 19 m/s (68 km/h) de viento medio y el METAR del mismo aeropuerto, a la
+    # misma hora, 17 nudos (31 km/h); una hora antes el sinóptico daba 26 km/h. Con 68 de
+    # referencia la ráfaga de 63 de Centro pasaba el control. Los dos partes son del mismo
+    # anemómetro: si no coinciden, el sinóptico no se usa y vale el METAR (sale cada media hora
+    # y se controla para la aviación). Coinciden siempre que los dos están bien: del 19/11 al
+    # 02/12, 54 horas con los dos, el sinóptico dio 1,80 km/h por nudo del METAR (1,85 exacto).
+    motivo = controlar_viento_oficial(ref, ahora)
+    if motivo:
+        anotados.append({"estacion": ref["nombre"], "dato": "viento_kmh",
+                         "valor": ref["viento_sinoptico_descartado_kmh"], "motivo": motivo})
     oficial = rafaga_oficial(ahora)
     if ref is not None and oficial and ref.get("rafaga_kmh") is None:
         ref["rafaga_kmh"] = oficial["valor"]          # la ráfaga del METAR del aeropuerto
@@ -631,6 +642,37 @@ def rafaga_oficial(ahora: datetime) -> dict | None:
         return None
     kt = numero(d.get("rafaga_kt"))
     return {"valor": round(kt * 1.852), "utc": d.get("obsTime_utc")} if kt else None
+
+
+VIENTO_OFICIAL_DIF_KMH = 15.0   # diferencia que todavía es la misma medición (racha del momento)
+VIENTO_OFICIAL_FACTOR = 1.5
+
+
+def viento_metar(ahora: datetime) -> dict | None:
+    """Viento medio del METAR del aeropuerto (km/h), si el parte es reciente."""
+    d = leer(SAZB) if SAZB.exists() else {}
+    if not isinstance(d, dict) or not frescura.es_fresca(d.get("obsTime_utc"), "sazb", ahora):
+        return None
+    kt = numero(d.get("viento_kt"))
+    return {"valor": round(kt * 1.852, 1), "utc": d.get("obsTime_utc")} if kt is not None else None
+
+
+def controlar_viento_oficial(ref: dict | None, ahora: datetime) -> str | None:
+    """El viento medio del parte sinóptico del aeropuerto contra el METAR del mismo aeropuerto.
+    Si no coinciden (más de 15 km/h y más de 1,5 veces), vale el METAR: se cambia el valor de
+    la referencia y se devuelve el motivo (None si coinciden o falta alguno)."""
+    metar = viento_metar(ahora)
+    if ref is None or metar is None or ref.get("viento_kmh") is None:
+        return None
+    a, b = ref["viento_kmh"], metar["valor"]
+    alto, bajo = max(a, b), min(a, b)
+    if alto - bajo > VIENTO_OFICIAL_DIF_KMH and alto > VIENTO_OFICIAL_FACTOR * max(bajo, 1.0):
+        ref["viento_sinoptico_descartado_kmh"] = a
+        ref["viento_kmh"] = b
+        ref["viento_fuente"] = "metar"
+        return (f"{a:.0f} km/h en el parte sinóptico y {b:.0f} km/h en el METAR del mismo aeropuerto: "
+                "no coinciden, vale el METAR")
+    return None
 
 
 def val_campos() -> tuple[str, ...]:
