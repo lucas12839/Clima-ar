@@ -148,7 +148,9 @@ function pintarTiempo() {
   const viento = num(t.viento_vel) !== null ? `Viento: ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}`
     : `Viento: ${t.viento_sin_medicion || "sin dato"}`;
   // Sin ráfaga medida no se muestra la del modelo (no se mezcla con el viento medido).
-  const raf = num(t.rafagas) !== null ? `Ráfagas: ${fmt(t.rafagas)} km/h` : (t.fuentes && t.fuentes.viento ? "Ráfagas: sin medición" : "");
+  const raf = num(t.rafagas) !== null ? `Ráfagas: ${fmt(t.rafagas)} km/h`
+    : num(t.rafagas_sin_confirmar) !== null ? `Ráfagas: ${fmt(t.rafagas_sin_confirmar)} km/h (sin confirmar)`
+    : (t.fuentes && t.fuentes.viento ? "Ráfagas: sin medición" : "");
   $("portadaViento").innerHTML = t.disponible ? esc(viento) + (raf ? `<i aria-hidden="true">|</i>` + esc(raf) : "") : "Sin datos del tiempo en este momento";
   $("portadaViento").title = dir ? "Viene del " + NOMBRE_PUNTO[dir] : "";
 
@@ -166,7 +168,7 @@ function pintarTiempo() {
   // De dónde sale cada dato: estación (con su edad) o modelo ("Ver más").
   const f = t.fuentes || {};
   const partes = [["temperatura", "Temperatura"], ["viento", "Viento"], ["rafagas", "Ráfagas"], ["humedad", "Humedad"], ["presion", "Presión"], ["precipitacion", "Lluvia"], ["sensacion_termica", "Sensación"]]
-    .map(([k, nombre]) => `${nombre}: ${f[k] || (k === "rafagas" && f.viento ? "sin medición" : k === "precipitacion" && t.lluvia_sin_medicion ? t.lluvia_sin_medicion : (t.fuente_modelo || "modelo europeo"))}`);
+    .map(([k, nombre]) => `${nombre}: ${(k === "rafagas" && num(t.rafagas_sin_confirmar) !== null && f[k] ? f[k] + ", sin confirmar: más de 1,8 veces el viento medio del aeropuerto" : f[k]) || (k === "rafagas" && f.viento ? "sin medición" : k === "precipitacion" && t.lluvia_sin_medicion ? t.lluvia_sin_medicion : (t.fuente_modelo || "modelo europeo"))}`);
   $("fuenteTiempo").textContent = t.disponible ? `De dónde sale cada dato en ${donde} · ` + partes.join(" · ") : "";
 }
 

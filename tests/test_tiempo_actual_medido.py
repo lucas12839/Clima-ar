@@ -106,3 +106,13 @@ def test_sensacion_con_temperatura_medida(tmp_path, monkeypatch):
     assert "sensacion_termica" in b["fuentes"]
     assert app._sensacion_termica(17, None, 10) is None
     assert app._sensacion_termica(30, 60, 0) == 34
+
+
+def test_rafaga_sin_confirmar_llega_a_la_pagina(tmp_path, monkeypatch):
+    preparar(tmp_path, monkeypatch, tiempo_ahora={
+        "bahia_blanca": {"viento": med(47.0, "BAHIA BLANCA CENTRO", direccion=180.0, rafaga=None,
+                                       rafaga_sin_confirmar=85.0)}},
+        modelo_locs=modelo(bahia_blanca=(17, 20, 30)))
+    b = app._tiempo_actual(LOCS["bahia_blanca"])
+    assert b["rafagas"] is None and b["rafagas_sin_confirmar"] == 85.0
+    assert "rafagas" in b["fuentes"]

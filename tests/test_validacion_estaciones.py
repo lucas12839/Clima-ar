@@ -117,3 +117,18 @@ def test_rafaga_oficial_del_metar(tmp_path, monkeypatch):
     assert es[0]["rafaga_kmh"] == 88.0          # con 70 oficiales, 88 (1,26 veces) es posible
     assert es[1]["rafaga_kmh"] == 70            # el aeropuerto ya tiene su ráfaga
     assert ss.rafaga_oficial(AHORA + timedelta(hours=2)) is None   # parte viejo
+
+
+def test_rafaga_sin_confirmar_se_muestra_como_tal():
+    """01/12/2026 (22:52): Centro midió 85 km/h con 46 de viento medio en el aeropuerto.
+    No se usa para el nivel, pero arriba se muestra "sin confirmar" (no "sin medición")."""
+    from scripts.estaciones import senales_superficie as ss
+    es = [{"nombre": "BAHIA BLANCA CENTRO", "lat": CENTRO[0], "lon": CENTRO[1], "red": "bcp", "utc": AHORA.isoformat(),
+           "viento_kmh": 47.0, "rafaga_kmh": 85.0},
+          {"nombre": val.REFERENCIA, "lat": AERO[0], "lon": AERO[1], "red": "smn", "utc": AHORA.isoformat(),
+           "viento_kmh": 46.4}]
+    ss.controlar(es, {}, AHORA)
+    assert es[0]["rafaga_kmh"] is None and es[0]["rafaga_sin_confirmar_kmh"] == 85.0
+    v = ss.tiempo_ahora(es)["bahia_blanca"]["viento"]
+    assert v["rafaga"] is None and v["rafaga_sin_confirmar"] == 85.0
+    assert v["rafaga_estacion"] == "BAHIA BLANCA CENTRO"

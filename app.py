@@ -2938,7 +2938,9 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
         # La ráfaga más alta de la zona (la misma que la tarjeta), ya
         # controlada y nunca menor que el viento que se muestra.
         salida["rafagas"] = v.get("rafaga")
-        if v.get("rafaga") is not None:
+        # 01/12/2026: ráfaga medida que el control dejó sin confirmar (se muestra como tal).
+        salida["rafagas_sin_confirmar"] = v.get("rafaga_sin_confirmar") if v.get("rafaga") is None else None
+        if v.get("rafaga") is not None or salida["rafagas_sin_confirmar"] is not None:
             fuentes["rafagas"] = etiqueta({"estacion": v.get("rafaga_estacion") or v.get("estacion"),
                                            "km": v.get("rafaga_km", v.get("km")), "validada": v.get("validada"),
                                            "utc": v.get("rafaga_utc") or v.get("utc")})
