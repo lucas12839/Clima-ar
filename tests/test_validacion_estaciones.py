@@ -132,3 +132,29 @@ def test_rafaga_sin_confirmar_se_muestra_como_tal():
     v = ss.tiempo_ahora(es)["bahia_blanca"]["viento"]
     assert v["rafaga"] is None and v["rafaga_sin_confirmar"] == 85.0
     assert v["rafaga_estacion"] == "BAHIA BLANCA CENTRO"
+
+
+def test_viento_oficial_raro_no_valida_la_rafaga(tmp_path, monkeypatch):
+    """02/12/2026, 08 UTC: el sinóptico del aeropuerto dio 68 km/h y el METAR del mismo
+    aeropuerto 17 nudos (31 km/h). Con 68 de referencia, los 63 de Centro pasaban el control."""
+    import json
+    from scripts.estaciones import senales_superficie as ss
+    f = tmp_path / "sazb.json"
+    f.write_text(json.dumps({"obsTime_utc": AHORA.isoformat(), "viento_kt": 17, "rafaga_kt": None}))
+    monkeypatch.setattr(ss, "SAZB", f)
+
+    def caso(sinoptico):
+        return [{"nombre": "BAHIA BLANCA CENTRO", "lat": CENTRO[0], "lon": CENTRO[1], "red": "bcp",
+                 "utc": AHORA.isoformat(), "viento_kmh": 29.0, "rafaga_kmh": 63.0},
+                {"nombre": val.REFERENCIA, "lat": AERO[0], "lon": AERO[1], "red": "smn", "utc": AHORA.isoformat(),
+                 "viento_kmh": sinoptico}]
+    es = caso(68.4)
+    anot = ss.controlar(es, {}, AHORA)
+    assert es[1]["viento_kmh"] == 31.5 and es[1]["viento_sinoptico_descartado_kmh"] == 68.4
+    assert any("no coinciden" in a["motivo"] for a in anot)
+    assert es[0]["rafaga_kmh"] is None and es[0]["rafaga_sin_confirmar_kmh"] == 63.0   # 2 veces 31,5
+    # Si coinciden (lo normal), el sinóptico queda como está.
+    es = caso(36.0)
+    ss.controlar(es, {}, AHORA)
+    assert es[1]["viento_kmh"] == 36.0 and "viento_sinoptico_descartado_kmh" not in es[1]
+    assert es[0]["rafaga_kmh"] == 63.0                                                 # 1,75 veces
