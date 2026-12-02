@@ -33,6 +33,8 @@ La página es simple y el trabajo va por dentro. Cada cosa que se muestra cumple
 4. **Decisión con el último dato:** cada aviso sabe de qué hora es cada dato; un dato viejo o fuentes que se contradicen no se informan como ciertos.
 5. **Página simple:** arriba, qué llega, a qué hora y con qué acierto; lo técnico, detrás de "ver más".
 
+**Exprimir cada herramienta hasta su techo (regla de Lucas, 02/12/2026):** cada herramienta se mejora hasta donde dan la tecnología y los datos reales, sin exagerar nada ni inflar un número para llegar al 100 %. Cuando una herramienta llega a su techo, se dice cuál es y por qué (por ejemplo: atraso de SINARAME, sin Doppler, pocas estaciones).
+
 Todo aviso nuevo que se muestre se registra en el verificador (`dichos()`), con su regla de "qué pasó" escrita, en el mismo PR.
 
 ## Ciclo
