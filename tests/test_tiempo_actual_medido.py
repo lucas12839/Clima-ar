@@ -91,3 +91,18 @@ def test_sin_modelo_de_la_cadena_usa_el_respaldo(tmp_path, monkeypatch):
 def test_sin_nada_no_disponible(tmp_path, monkeypatch):
     preparar(tmp_path, monkeypatch)
     assert app._tiempo_actual(LOCS["medanos"]) == {"disponible": False}
+
+
+def test_sensacion_con_temperatura_medida(tmp_path, monkeypatch):
+    """01/12/2026: con la temperatura de una estación, la sensación se calcula con esa
+    temperatura (fórmula de Steadman, la del modelo), no se toma la del modelo."""
+    preparar(tmp_path, monkeypatch, tiempo_ahora={
+        "bahia_blanca": {"temperatura": med(17.0, "BAHIA BLANCA CENTRO"),
+                         "humedad": med(56.0, "BAHIA BLANCA CENTRO"),
+                         "viento": med(33.0, "BAHIA BLANCA CENTRO", direccion=180.0, rafaga=47.0)}},
+        modelo_locs=modelo(bahia_blanca=(25, 10, 20)))
+    b = app._tiempo_actual(LOCS["bahia_blanca"])
+    assert b["sensacion_termica"] == 10
+    assert "sensacion_termica" in b["fuentes"]
+    assert app._sensacion_termica(17, None, 10) is None
+    assert app._sensacion_termica(30, 60, 0) == 34

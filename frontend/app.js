@@ -134,28 +134,85 @@ function pronosticoLocal() {
   return [p, "Bahía Blanca"];
 }
 
+/* Tarjeta principal (01/12/2026): el cielo, la temperatura, el viento y la fila de
+   datos de la localidad elegida. Todo sale del servidor (estación o modelo, con su
+   fuente en "Ver más"); acá no se calcula ningún dato del tiempo. */
 function pintarTiempo() {
   const [t, donde] = tiempoLocal();
-  $("tituloAhora").textContent = "El tiempo ahora en " + donde;
   const [texto, tipo] = cielo(t.codigo_tiempo, t.nubosidad, t.precipitacion);
   $("temp").textContent = fmt(t.temperatura);
-  $("cielo").textContent = t.disponible ? texto : "Sin datos del tiempo en este momento";
   $("cieloIcono").innerHTML = icono(tipo);
-  $("sensacion").textContent = num(t.sensacion_termica) === null ? "—" : fmt(t.sensacion_termica) + " °C";
-  $("sensacion").parentElement.classList.toggle("oculto", num(t.sensacion_termica) === null);
+  $("cieloIcono").title = t.disponible ? texto : "";
+  pintarCielo(tipo);
   const dir = punto(t.viento_dir);
-  $("viento").textContent = num(t.viento_vel) === null ? "—" : fmt(t.viento_vel) + " km/h" + (dir ? " " + dir : "");
-  $("viento").title = dir ? "Viene del " + NOMBRE_PUNTO[dir] : "";
+  const viento = num(t.viento_vel) !== null ? `Viento: ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}`
+    : `Viento: ${t.viento_sin_medicion || "sin dato"}`;
   // Sin ráfaga medida no se muestra la del modelo (no se mezcla con el viento medido).
-  $("rafagas").textContent = num(t.rafagas) === null ? (t.fuentes && t.fuentes.viento ? "sin medición" : "—") : fmt(t.rafagas) + " km/h";
-  $("humedad").textContent = num(t.humedad) === null ? "—" : fmt(t.humedad) + " %";
+  const raf = num(t.rafagas) !== null ? `Ráfagas: ${fmt(t.rafagas)} km/h` : (t.fuentes && t.fuentes.viento ? "Ráfagas: sin medición" : "");
+  $("portadaViento").innerHTML = t.disponible ? esc(viento) + (raf ? `<i aria-hidden="true">|</i>` + esc(raf) : "") : "Sin datos del tiempo en este momento";
+  $("portadaViento").title = dir ? "Viene del " + NOMBRE_PUNTO[dir] : "";
+
+  // Lluvia de la última hora: solo de un pluviómetro de la localidad.
+  const loc = localidadActual();
+  const pluvio = loc && loc.pluviometro;
+  $("lluviaAhora").textContent = num(t.precipitacion) === null ? "—" : fmt(t.precipitacion, 1) + " mm";
+  $("lluviaHoy").textContent = pluvio && num(pluvio.hoy_mm) !== null ? `Hoy: ${fmt(pluvio.hoy_mm, 1)} mm`
+    : num(t.precipitacion) === null ? (t.lluvia_sin_medicion || "sin pluviómetro") : "";
   $("presion").textContent = num(t.presion) === null ? "—" : fmt(t.presion) + " hPa";
-  $("lluviaAhora").textContent = num(t.precipitacion) === null ? "—" : fmt(t.precipitacion, 1) + " mm" + (f0(t) ? " (última hora)" : "");
-  // De dónde sale cada dato: estación (con su edad) o modelo.
+  $("humedad").textContent = num(t.humedad) === null ? "—" : fmt(t.humedad) + " %";
+  $("sensacion").textContent = num(t.sensacion_termica) === null ? "—" : fmt(t.sensacion_termica) + " °C";
+  $("sensacionNota").textContent = num(t.sensacion_termica) === null ? "sin dato" : "";
+
+  // De dónde sale cada dato: estación (con su edad) o modelo ("Ver más").
   const f = t.fuentes || {};
-  const partes = [["temperatura", "Temperatura"], ["viento", "Viento"], ["rafagas", "Ráfagas"], ["humedad", "Humedad"], ["presion", "Presión"], ["precipitacion", "Lluvia"]]
+  const partes = [["temperatura", "Temperatura"], ["viento", "Viento"], ["rafagas", "Ráfagas"], ["humedad", "Humedad"], ["presion", "Presión"], ["precipitacion", "Lluvia"], ["sensacion_termica", "Sensación"]]
     .map(([k, nombre]) => `${nombre}: ${f[k] || (k === "rafagas" && f.viento ? "sin medición" : k === "precipitacion" && t.lluvia_sin_medicion ? t.lluvia_sin_medicion : (t.fuente_modelo || "modelo europeo"))}`);
-  $("fuenteTiempo").textContent = t.disponible ? "De dónde sale cada dato · " + partes.join(" · ") : "";
+  $("fuenteTiempo").textContent = t.disponible ? `De dónde sale cada dato en ${donde} · ` + partes.join(" · ") : "";
+}
+
+/* El cielo de la portada: se dibuja según la altura del sol en la localidad (día,
+   amanecer o atardecer, noche) y según el cielo de ahora (despejado, nublado, lluvia,
+   tormenta). Es solo el fondo: no es una foto ni un dato. */
+function alturaSol(lat, lon, fecha) {
+  const r = Math.PI / 180, d = fecha || new Date();
+  const dia = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
+  const g = 2 * Math.PI / 365 * (dia - 1 + (d.getUTCHours() - 12) / 24);
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const min = d.getUTCHours() * 60 + d.getUTCMinutes() + eq + 4 * lon;
+  const ha = (min / 4 - 180) * r;
+  const s = Math.sin(lat * r) * Math.sin(decl) + Math.cos(lat * r) * Math.cos(decl) * Math.cos(ha);
+  return { altura: Math.asin(Math.max(-1, Math.min(1, s))) / r, tarde: min / 60 > 12 };
+}
+
+const SKYLINE = (() => {
+  // Siluetas de edificios (genéricas), de izquierda a derecha.
+  const alto = [14,22,18,30,26,12,34,40,28,20,16,46,52,36,24,18,30,22,14,26,38,30,20,12,18,24,16,10];
+  let x = 0, d = "M0 80";
+  alto.forEach((h, i) => { const w = 10 + (i * 7 % 9); d += `V${80 - h}H${x + w}`; x += w; });
+  return `<path d="${d}V80Z"/><path d="M${x * 0.42} ${80 - 52}v-12h1.4v12z"/>`;
+})();
+
+function pintarCielo(tipo) {
+  const loc = localidadActual();
+  const s = alturaSol(loc ? loc.lat : RADAR_CENTRO[0], loc ? loc.lon : RADAR_CENTRO[1]);
+  const fase = s.altura > 7 ? "dia" : s.altura > -6 ? (s.tarde ? "atardecer" : "amanecer") : "noche";
+  const p = $("portada");
+  if (p.dataset.fase === fase && p.dataset.cielo === tipo && $("portadaCielo").innerHTML) return;
+  p.dataset.fase = fase; p.dataset.cielo = tipo;
+  const cuantas = { sol: 1, parcial: 3, nublado: 6, lluvia: 7, tormenta: 7 }[tipo] || 3;
+  const nubes = [[62,22,1.3],[80,12,1],[48,36,1.1],[90,34,1.4],[70,44,.9],[56,8,.8],[98,18,1.1]].slice(0, cuantas)
+    .map(([x, y, e], i) => `<g class="nube n${i % 3}" transform="translate(${x * 4} ${y * 1.6}) scale(${e})"><path d="M0 26h70a14 14 0 0 0-4-27 22 22 0 0 0-40-6A16 16 0 0 0 0 26z"/></g>`).join("");
+  const estrellas = fase === "noche" && cuantas < 6 ? Array.from({ length: 26 }, (_, i) =>
+    `<circle cx="${(i * 97 % 400)}" cy="${(i * 53 % 90) + 4}" r="${i % 4 ? .7 : 1.2}"/>`).join("") : "";
+  const lluvia = tipo === "lluvia" || tipo === "tormenta" ? `<g class="gotas">${Array.from({ length: 22 }, (_, i) =>
+    `<path d="M${150 + (i * 23 % 250)} ${60 + (i * 17 % 50)}l-4 10"/>`).join("")}</g>` : "";
+  const rayo = tipo === "tormenta" ? '<path class="rayo-cielo" d="M300 50l-14 26h10l-8 22 22-30h-11l9-18z"/>' : "";
+  $("portadaCielo").innerHTML = `<svg viewBox="0 0 400 160" preserveAspectRatio="xMaxYMax slice">
+    <g class="estrellas">${estrellas}</g>${fase === "noche" && cuantas < 6 ? '<circle class="luna-cielo" cx="330" cy="30" r="11"/>' : ""}
+    ${fase === "dia" && cuantas < 6 ? '<circle class="sol-cielo" cx="335" cy="34" r="16"/>' : ""}
+    <g class="nubes">${nubes}</g>${rayo}${lluvia}
+    <g class="ciudad" transform="translate(150 80)">${SKYLINE}</g></svg>`;
 }
 
 const ICONO_FEN = {
@@ -220,6 +277,7 @@ function pintarTormenta() {
     nivel.dataset.n = "0"; nivel.textContent = "Sin datos"; $("foco").dataset.n = "0";
     $("resumenLocal").textContent = "Todavía no hay análisis para esta localidad.";
     $("fenomenos").innerHTML = ""; $("llegada").classList.add("oculto"); $("celdaCercana").textContent = "";
+    pintarMini("miniGranizo", null, "Sin datos"); pintarMini("miniRayos", null, "Sin datos");
     return;
   }
   const n = num(loc.nivel) || 0;
@@ -250,14 +308,15 @@ function pintarTormenta() {
   const av = loc.aviso_llegada;
   // Plan 2, bloque 6 (01/12/2026): un solo aviso de llegada, con su acierto medido en vivo.
   if (av && !loc.sobre_la_localidad && !loc.encima) {
-    caja.innerHTML = avisoLlegadaHtml(av, loc.nombre) + `</div>`;
+    caja.innerHTML = iconoAviso(av.tipo === "tormenta") + avisoLlegadaHtml(av, loc.nombre) + `</div>`;
     caja.classList.remove("oculto");
   } else if (min !== null && min > 2) {
     // Sin aviso único (cadena vieja): el mismo cartel corto, sin certeza medida.
     const conRayos = num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
-    caja.innerHTML = avisoLlegadaHtml({ tipo: conRayos ? "tormenta" : "lluvia", minutos_desde_ahora: min }, loc.nombre) + `</div>`;
+    caja.innerHTML = iconoAviso(conRayos) + avisoLlegadaHtml({ tipo: conRayos ? "tormenta" : "lluvia", minutos_desde_ahora: min }, loc.nombre) + `</div>`;
     caja.classList.remove("oculto");
-  } else if (loc.sobre_la_localidad || min !== null || loc.encima) {
+  } else if (loc.encima || (loc.sobre_la_localidad && num(loc.sobre_la_localidad.minutos) > 0)
+      || ((loc.sobre_la_localidad || min !== null) && hayAlgoEncima(loc))) {
     // Sin rayos cerca es lluvia, no tormenta (30/11/2026). 01/12/2026: también
     // cuando el radar ya mide lluvia encima (antes salía "llega en 60 min").
     const conRayosLoc = loc.encima === "tormenta" || num(((loc.fenomenos || {}).electrica || {}).grado) > 0;
@@ -267,9 +326,15 @@ function pintarTormenta() {
     const enCamino = sob && !loc.encima && min === null && num(sob.minutos) !== null && num(sob.minutos) > 0;
     const sm = sob && sob.medicion;
     const sobAc = sm && (sm.estado === "medido" || sm.estado === "posible") ? `Acierta ${fmt(sm.de_cada_10)} de cada 10` : "Acierto todavía sin medir";
+    // 01/12/2026 (21:52): "encima" puede ser solo la cuenta de dónde estaría ahora lo que el
+    // radar vio hace un rato. Si la tarjeta no mide lluvia ni rayos encima, no se afirma.
+    const medido = hayAlgoEncima(loc);
+    const edadP = num((loc.prediccion || {}).edad_radar_min) ?? num((estado.resumen || {}).frame_edad_minutos);
     caja.innerHTML = enCamino
       ? `<div class="cuenta-txt"><strong>Posible tormenta eléctrica sobre ${esc(loc.nombre)} en los próximos 30 min</strong><br><small>${esc(sobAc)}</small></div>`
-      : `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`;
+      : medido ? `<div class="cuenta-txt"><strong>${conRayosLoc ? "La tormenta" : "La lluvia"} está sobre ${esc(loc.nombre)}</strong></div>`
+      : `<div class="cuenta-txt"><strong>${conRayosLoc ? "Tormenta" : "Lluvia"} llegando ahora a ${esc(loc.nombre)}</strong><br><small>${esc("Según el movimiento del radar" + (edadP !== null ? ` de hace ${fmt(edadP)} min` : "") + " · todavía sin medir encima")}</small></div>`;
+    caja.insertAdjacentHTML("afterbegin", iconoAviso(conRayosLoc || enCamino));
     caja.classList.remove("oculto");
   } else {
     caja.classList.add("oculto");
@@ -295,7 +360,34 @@ function pintarTormenta() {
       ${detalles.length ? `<span class="fen-det">${detalles.map(esc).join("<br>")}</span>` : ""}</li>`;
   }).join("");
 
-  $("celdaCercana").textContent = textoCelda(loc);
+  // Con el aviso de llegada a la vista, "el radar no ve lluvia" lo contradecía (el seguimiento
+  // no cuenta los ecos chicos que sí mira la predicción): en ese caso no se muestra.
+  const sinEcos = !((estado.resumen && estado.resumen.tormentas) || []).length;
+  $("celdaCercana").textContent = sinEcos && !caja.classList.contains("oculto") ? "" : textoCelda(loc);
+  pintarMini("miniGranizo", (loc.fenomenos || {}).granizo, "Sin señal");
+  pintarMini("miniRayos", (loc.fenomenos || {}).electrica, "Sin rayos");
+}
+
+// 01/12/2026 (captura de Lucas, 21:52): decía "Sin fenómenos" y abajo "La lluvia está
+// sobre Bahía Blanca". "Está sobre" se dice solo si la tarjeta mide lluvia o rayos encima.
+function hayAlgoEncima(loc) {
+  const f = loc.fenomenos || {};
+  return num((f.lluvia || {}).grado) > 0 || num((f.electrica || {}).grado) > 0;
+}
+
+function iconoAviso(tormenta) {
+  return `<span class="aviso-icono" aria-hidden="true">${icono(tormenta ? "tormenta" : "lluvia", true)}</span>`;
+}
+
+// Granizo y rayos, chicos al lado del radar (el detalle con su nivel está en "Ver más").
+function pintarMini(id, f, nada) {
+  f = f || {};
+  const g = num(f.grado) || 0, c = $(id);
+  c.dataset.g = String(g);
+  let txt = g > 0 ? (f.categoria || "nivel " + g) : (f.categoria && !/^sin\b|^no\b|^nada/i.test(f.categoria) ? f.categoria : nada);
+  if (g > 0 && !f.confirmado && !/^posible/i.test(txt)) txt = "posible · " + txt;
+  if (id === "miniRayos" && num(f.tasa_por_min) > 0) txt += ` · ${fmt(f.tasa_por_min, 1)}/min`;
+  c.querySelector("span").textContent = txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 
 // "BAHIA BLANCA CENTRO (CWOP)" -> "Bahia Blanca Centro"
@@ -395,11 +487,6 @@ function pintarVivo() {
   const pr = r.precision;
   $("precisionTray").textContent = pr && num(pr.mediana_km) !== null
     ? ` Error típico de posición a ${pr.minutos} minutos: ${fmt(pr.mediana_km, 1)} km (medido en las últimas ${fmt(pr.muestras)} comparaciones).` : "";
-  const [t, donde] = tiempoLocal();
-  const dir = punto(t.viento_dir);
-  $("ahoraCorto").textContent = t.disponible && num(t.temperatura) !== null
-    ? `${donde}: ${fmt(t.temperatura)} °C · ` + (num(t.viento_vel) !== null
-      ? `viento ${fmt(t.viento_vel)} km/h${dir ? " " + dir : ""}` : `viento ${t.viento_sin_medicion || "sin dato"}`) : "";
 }
 
 /* Plan 2, bloque 11: el único resumen de aciertos (verificador). Solo números medidos. */
@@ -432,7 +519,7 @@ function pintarLocalidades() {
   const lista = (estado.resumen && estado.resumen.localidades) || [];
   $("localidadesGrid").innerHTML = lista.map(l => {
     const n = num(l.nivel) || 0, min = num(l.minutos_hasta_llegada);
-    const sub = min !== null && min > 2 ? `llega en ~${fmt(min)} min` : (l.sobre_la_localidad || min !== null) ? (num(((l.fenomenos || {}).electrica || {}).grado) > 0 ? "tormenta encima" : "lloviendo")
+    const sub = min !== null && min > 2 ? `llega en ~${fmt(min)} min` : (l.sobre_la_localidad || min !== null || l.encima) ? (!hayAlgoEncima(l) ? (l.encima ? "lluvia llegando" : (l.resumen || "sin tormentas")) : num(((l.fenomenos || {}).electrica || {}).grado) > 0 ? "tormenta encima" : "lloviendo")
       : (l.formacion && l.formacion.texto && !n) ? l.formacion.texto.toLowerCase()
       : (l.resumen || l.resumen_ahora || (n ? l.etiqueta : "sin tormentas"));
     return `<button class="loc${l.id === estado.localidad ? " elegida" : ""}" data-id="${esc(l.id)}" data-n="${n}">
@@ -1108,14 +1195,30 @@ function pintarMeteo(intel, radar, pred) {
 
 /* ---------- Ciclo de actualización ---------- */
 
+// 01/12/2026 (pedido de Lucas): al volver a la página (el celular la deja congelada con
+// lo de horas antes, por ejemplo "Nivel 2 · Moderado" con lluvia que ya paró) se veían
+// los datos viejos como si fueran de ahora hasta recargar a mano. Ahora, si lo que hay
+// en pantalla tiene más de 1 min, la tarjeta se marca "Actualizando…" (atenuada) hasta
+// que llegan los datos nuevos, y se reintenta cada 5 s (pedido corto) hasta lograrlo.
+let reintento = null;
+function marcarActualizando(si) {
+  $("general").classList.toggle("actualizando", si);
+  $("vivoTexto").textContent = si ? "Actualizando…" : "En vivo";
+}
 async function actualizarGeneral() {
+  const viejo = !estado.ultimaAct || Date.now() - estado.ultimaAct > 60 * 1000;
+  if (viejo && estado.ultimaAct) marcarActualizando(true);
+  clearTimeout(reintento);
   try {
-    estado.resumen = await pedir("/resumen");
+    estado.resumen = await pedir("/resumen", viejo ? 8000 : 20000);
     estado.ultimaAct = Date.now();
+    marcarActualizando(false);
     $("sinConexion").classList.add("oculto");
     llenarSelector(); pintarVivo(); pintarTormenta(); pintarLocalidades(); pintarAciertos(); pintarMapa(); pintarListaTormentas(); pintarTiempo();
   } catch (e) {
     avisarDatosViejos();
+    // Mientras lo de la pantalla esté viejo, se reintenta rápido (solo con la página a la vista).
+    if (viejo && !document.hidden && estado.vista === "general") reintento = setTimeout(actualizarGeneral, 5000);
   }
 }
 
@@ -1137,7 +1240,9 @@ function refrescarSiViejo(forzar) {
   if (Date.now() - CARGA_PAGINA > 6 * 3600 * 1000) { location.reload(); return; }
   const viejo = !estado.ultimaAct || Date.now() - estado.ultimaAct > 3 * 60 * 1000;
   if (viejo && estado.ultimaAct) avisarDatosViejos();
-  if ((forzar || viejo) && Date.now() - ultimoIntento > 15000) {
+  // Al volver a la página con datos de más de 1 min, se pide ya (sin esperar 15 s).
+  const pasado = estado.ultimaAct && Date.now() - estado.ultimaAct > 60 * 1000;
+  if ((forzar || viejo) && (pasado || Date.now() - ultimoIntento > 15000)) {
     ultimoIntento = Date.now();
     if (estado.vista === "general") actualizarGeneral(); else cargarMeteo();
     actualizarPronostico();

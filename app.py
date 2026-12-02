@@ -2874,6 +2874,16 @@ def _cielo_controlado(codigo: Any, ident: Any, lluvia_1h: Any, lluvia_medida: bo
     return c
 
 
+def _sensacion_termica(temp: Any, humedad: Any, viento_kmh: Any) -> float | None:
+    """Temperatura aparente de Steadman (1994), la misma que da Open-Meteo:
+    AT = T + 0,33·e − 0,70·v − 4,00, con e la presión de vapor (hPa) y v el viento (m/s)."""
+    t, h, v = _num(temp, 2), _num(humedad, 2), _num(viento_kmh, 2)
+    if t is None or h is None or v is None or not 0 <= h <= 100 or v < 0:
+        return None
+    e = h / 100 * 6.105 * math.exp(17.27 * t / (237.7 + t))
+    return round(t + 0.33 * e - 0.70 * (v / 3.6) - 4.0)
+
+
 def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     """El tiempo ahora en una localidad (sin localidad: Bahía Blanca)."""
     from scripts import modelo_localidades as ml
@@ -2955,6 +2965,15 @@ def _tiempo_actual(localidad: dict[str, Any] | None = None) -> dict[str, Any]:
     if not fuentes and not any(modelo.get(k) is not None for k in ("temperatura", "viento_vel")):
         return {"disponible": False}
     salida["sensacion_termica"] = None if "temperatura" in fuentes else modelo.get("sensacion_termica")
+    if "temperatura" in fuentes:
+        # 01/12/2026 (tarjeta nueva): con la temperatura medida, la sensación del modelo no
+        # corresponde. Se calcula con la misma fórmula que usa el modelo (temperatura
+        # aparente de Steadman, la de Open-Meteo) con la temperatura medida, la humedad y el
+        # viento que se muestran. Sin humedad o sin viento, no se calcula.
+        salida["sensacion_termica"] = _sensacion_termica(
+            salida.get("temperatura"), salida.get("humedad"), salida.get("viento_vel"))
+        if salida["sensacion_termica"] is not None:
+            fuentes["sensacion_termica"] = "calculada con la temperatura, la humedad y el viento de arriba"
     salida["punto_rocio"] = modelo.get("punto_rocio")
     salida["nubosidad"] = modelo.get("nubosidad")
     lluvia_medida = "precipitacion" in fuentes
