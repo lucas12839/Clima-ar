@@ -151,6 +151,23 @@ def acumulado_inconsistente(serie: list[dict]) -> bool:
     return False
 
 
+LLUVIA_INFORMADA_MIN_MM = 0.5
+
+
+def lluvia_1h_sin_respaldo(informada_1h: float | None, serie: list[dict], t_obs: datetime | None) -> str | None:
+    """La estación dice que llovió en la última hora, pero su total del día no subió nada
+    en esa misma hora: los dos números no pueden ser ciertos a la vez (01/12/2026: Noroeste
+    mandó 17,5 mm "en la última hora" y 17,5 mm "en el día" durante horas, sin cambios,
+    con 1-2 mm reales en la ciudad; manda el total de la tormenta, no el del día)."""
+    if informada_1h is None or informada_1h < LLUVIA_INFORMADA_MIN_MM or t_obs is None:
+        return None
+    subio = lluvia_entre(serie, t_obs - timedelta(hours=1), t_obs)
+    if subio is None or subio > 0.0:
+        return None
+    return (f"dice {informada_1h:.1f} mm en la última hora, pero su lluvia del día no subió "
+            f"en esa hora: no informa lo que dice")
+
+
 def desacuerdo_lluvia(est_1h: float | None, radar_1h_sin_corregir: float | None,
                       radar_entorno_dbz: float | None, factor: float) -> str | None:
     """Falta de lluvia: radar y estación no pueden estar tan en desacuerdo."""
@@ -319,6 +336,9 @@ def main(ahora: datetime | None = None) -> int:
         lluvia_problemas = []
         if acumulado_inconsistente(serie):
             lluvia_problemas.append("la lluvia del día bajó sin cambiar el día")
+        sin_respaldo = lluvia_1h_sin_respaldo(e.get("lluvia_1h_informada_mm"), serie, t_obs)
+        if sin_respaldo:
+            lluvia_problemas.append(sin_respaldo)
         punto = next((p for k, p in puntos.items() if p.get("nombre") == nombre), None)
         # Lluvia de la estación en la misma hora que suma el radar (termina en la imagen).
         est_1h = lluvia_entre(serie, frame - timedelta(hours=1), frame) if frame else None

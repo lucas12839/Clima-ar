@@ -130,3 +130,16 @@ class CicloCompletoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_lluvia_de_la_hora_sin_respaldo_en_el_dia():
+    """01/12/2026: Noroeste mandaba 17,5 mm "en la última hora" con el total del día quieto."""
+    from datetime import datetime, timedelta, timezone
+    from scripts.estaciones import calidad_y_calibracion as cc
+    fin = datetime(2026, 12, 2, 2, 0, tzinfo=timezone.utc)
+    serie = [{"utc": (fin - timedelta(minutes=m)).isoformat(), "lluvia_dia": 17.5} for m in range(90, -1, -10)]
+    assert cc.lluvia_1h_sin_respaldo(17.5, serie, fin)
+    assert cc.lluvia_1h_sin_respaldo(0.0, serie, fin) is None          # no dice que llovió
+    subiendo = [{"utc": r["utc"], "lluvia_dia": 10.0 + i} for i, r in enumerate(serie)]
+    assert cc.lluvia_1h_sin_respaldo(6.0, subiendo, fin) is None       # el día sube: coincide
+    assert cc.lluvia_1h_sin_respaldo(5.0, serie[:2], fin) is None      # sin datos en la hora

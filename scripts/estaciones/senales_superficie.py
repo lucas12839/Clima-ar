@@ -729,6 +729,9 @@ def main(ahora: datetime | None = None) -> int:
         e.update(red=o["red"], humedad_pct=o.get("humedad"), direccion_grados=o.get("dir"))
         if e.get("lluvia_1h_mm") is None and o.get("lluvia_1h_directa") is not None:
             e["lluvia_1h_mm"] = o["lluvia_1h_directa"]
+        # Lo que la estación dice que llovió en la última hora (CWOP lo manda aparte): lo
+        # usa el control de calidad para ver si coincide con su total del día.
+        e["lluvia_1h_informada_mm"] = o.get("lluvia_1h_directa")
         estaciones.append(e)
     anotados = controlar(estaciones, historial, ahora, guardar_validacion=True)
     # Control de calidad de la lluvia (calidad_y_calibracion.py, ciclo
