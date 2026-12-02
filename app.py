@@ -3843,6 +3843,8 @@ SATELITE_IMAGENES = 6            # última hora (una imagen cada 10 min)
 _SAT_LISTA: dict[str, Any] = {"ts": 0.0, "lista": []}
 _SAT_LISTA_SEG = 120.0
 _SAT_IMG: dict[str, bytes] = {}
+# Temperatura medida del tope por imagen (grilla del radar, float16): la lee la cruz del mapa.
+_SAT_TEMP: dict[str, Any] = {}
 _SAT_LOCK = threading.Lock()
 
 
@@ -3889,16 +3891,28 @@ def _satelite_png(item: dict[str, Any]) -> bytes | None:
         if clave in _SAT_IMG:
             return _SAT_IMG[clave]
     dominio = prepare_goes_domain_multi(item["url"], ["CMI"], radio_km=_RADAR_RADIUS_KM + 25.0)
-    datos = satelite_visual.imagen_nubes(
-        dominio["latitude"],
-        dominio["longitude"],
-        np.asarray(dominio["datos"]["CMI"], np.float32) - 273.15,
-    )
+    lat, lon = dominio["latitude"], dominio["longitude"]
+    temp = np.asarray(dominio["datos"]["CMI"], np.float32) - 273.15
+    grilla = satelite_visual.grilla_temperatura(lat, lon, temp)
+    datos = satelite_visual.imagen_nubes(lat, lon, temp, grilla=grilla)
     with _SAT_LOCK:
         _SAT_IMG[clave] = datos
+        _SAT_TEMP[clave] = grilla.astype(np.float16)
         while len(_SAT_IMG) > SATELITE_IMAGENES * 2:
             _SAT_IMG.pop(next(iter(_SAT_IMG)))
+        while len(_SAT_TEMP) > SATELITE_IMAGENES * 2:
+            _SAT_TEMP.pop(next(iter(_SAT_TEMP)))
     return datos
+
+
+def _satelite_grilla(item: dict[str, Any]):
+    with _SAT_LOCK:
+        g = _SAT_TEMP.get(item["clave"])
+    if g is None:
+        _satelite_png(item)
+        with _SAT_LOCK:
+            g = _SAT_TEMP.get(item["clave"])
+    return g
 
 
 @app.get("/satelite")
@@ -3944,6 +3958,30 @@ def satelite_nubes(clave: str):
         )
     # Una imagen ya publicada no cambia.
     return Response(content=datos, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/satelite/tope/{clave}")
+def satelite_tope(clave: str, lat: float, lon: float):
+    """Temperatura MEDIDA del tope de la nube en un punto (canal 13 de GOES-19, no el color
+    de la imagen), con la hora de la imagen. La usa la cruz del mapa del satélite."""
+    if len(clave) != 12 or not clave.isdigit() or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "pedido_invalido"})
+    try:
+        item = next((i for i in _satelite_lista() if i["clave"] == clave), None)
+        if item is None:
+            return JSONResponse(status_code=404, content={"ok": False, "error": "imagen_no_disponible"})
+        grilla = _satelite_grilla(item)
+    except Exception as exc:
+        return JSONResponse(status_code=503,
+                            content={"ok": False, "error": "satelite_no_disponible", "motivo": type(exc).__name__})
+    import satelite_visual
+
+    if _dist_km(_RADAR_LAT, _RADAR_LON, lat, lon) > _RADAR_RADIUS_KM:
+        return {"ok": True, "dentro": False, "hora_utc": item["hora_utc"]}
+    t = satelite_visual.leer_punto(grilla, lat, lon) if grilla is not None else None
+    return {"ok": True, "dentro": True, "hora_utc": item["hora_utc"], "temperatura_c": t,
+            "tipo": satelite_visual.tipo_de_tope(t) if t is not None else None,
+            "fuente": "GOES-19, canal 13 (temperatura medida del tope, paralaje corregido)"}
 
 
 # ============================================================
