@@ -937,7 +937,7 @@ function isoDeClave(t) {
 
 /* ---------- Satélite GOES-19 (vista Meteorólogos) ---------- */
 
-const sat = { m: null, capas: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null, framesRadar: null, mostradaSeg: null };
+const sat = { claveVista: null, m: null, capas: null, nubes: null, rayos: null, radar: null, mostrada: null, datosRayos: [], finRayos: null, ultimaImagen: null, framesRadar: null, mostradaSeg: null };
 
 function iniciarSatelite() {
   if (sat.m || !window.L) return;
@@ -946,10 +946,13 @@ function iniciarSatelite() {
   dibujarLocalidades(sat.capas, estado.resumen && estado.resumen.localidades);
   sat.rayos = L.layerGroup().addTo(sat.m);
   sat.m.on("move", medirMira);
+  sat.m.on("move", pedirTope);
 }
 
 function ponerNubes(ruta, clave) {
   if (!sat.m) return;
+  sat.claveVista = clave;
+  pedirTope();
   const url = urlImagen(ruta, clave);
   if (sat.nubes) sat.nubes.setUrl(url);
   else sat.nubes = L.imageOverlay(url, cuadroRadar(), { opacity: .95 }).addTo(sat.m);
@@ -994,6 +997,30 @@ function medirMira() {
   $("miraDato").textContent = n
     ? `${n} rayo${n > 1 ? "s" : ""} a ${MIRA_KM} km · ${fmt(n / area * 100, 1)} por 100 km² (10 min)`
     : `Sin rayos a ${MIRA_KM} km (10 min)`;
+}
+
+// Plan 2 (02/12/2026): temperatura MEDIDA del tope en la cruz, como Windy. Se pide al
+// servidor el dato del canal 13 en ese punto (no el color de la imagen), con la hora de
+// la imagen que se está viendo. Mientras se arrastra se pide como mucho cada 300 ms.
+let topeTimer = null, topePedido = 0;
+function pedirTope() {
+  if (topeTimer) return;
+  topeTimer = setTimeout(async () => {
+    topeTimer = null;
+    if (!sat.m || !sat.claveVista) return;
+    const c = sat.m.getCenter(), clave = sat.claveVista, n = ++topePedido;
+    const caja = $("miraTope");
+    try {
+      const r = await pedir(`/satelite/tope/${clave}?lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`, 20000);
+      if (n !== topePedido) return;   // llegó una respuesta vieja: hay otra más nueva
+      if (!r.dentro) { caja.innerHTML = "Fuera de los 240 km"; }
+      else if (num(r.temperatura_c) === null) { caja.innerHTML = `Sin dato del satélite<small>${horaLocal(r.hora_utc)}</small>`; }
+      else caja.innerHTML = `Tope <b>${fmt(r.temperatura_c, 1)} °C</b> · ${horaLocal(r.hora_utc)}<small>${esc(r.tipo || "")}</small>`;
+      caja.classList.remove("oculto");
+    } catch (e) {
+      if (n === topePedido) { caja.innerHTML = "Temperatura del tope no disponible"; caja.classList.remove("oculto"); }
+    }
+  }, 300);
 }
 
 // 01/12/2026: con la animación del satélite, el radar de encima quedaba quieto en la

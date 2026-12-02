@@ -58,10 +58,66 @@ def _colorear(temp: np.ndarray) -> np.ndarray:
     return np.clip(rgba, 0, 255).astype(np.uint8)
 
 
-def imagen_nubes(lat, lon, temp_c) -> bytes:
+def grilla_temperatura(lat, lon, temp_c) -> np.ndarray:
+    """Temperatura MEDIDA del tope (°C) en la grilla del radar (512 x 512, paralaje corregido)."""
+    return _grilla(np.asarray(lat), np.asarray(lon), np.asarray(temp_c, np.float32))
+
+
+# Lectura de la cruz del mapa (plan 2, 02/12/2026). El canal 13 mide la temperatura del
+# tope; con ella sola no se distingue un cirro de un yunque de tormenta (los dos son
+# fríos), por eso los nombres dicen "puede ser". Cortes por la física de la nube: el
+# hielo aparece bajo -20 °C y por debajo de -40 °C ya no queda agua líquida; una
+# tormenta desarrollada en la región tiene topes de -50 °C o menos y las profundas
+# pasan los -65 °C (topes que llegan a la tropopausa, ~12 km).
+TIPOS_TOPE = [
+    (5.0, "despejado o nube muy baja (mide el suelo o un tope bajo)"),
+    (-10.0, "nube baja"),
+    (-30.0, "nube media"),
+    (-50.0, "nube alta: puede ser cirro o una nube que crece"),
+    (-65.0, "tope muy frío: puede ser tormenta (cumulonimbo) o cirro espeso"),
+    (-999.0, "tope de tormenta profunda (o yunque muy alto)"),
+]
+
+
+def tipo_de_tope(temp_c: float) -> str:
+    for corte, nombre in TIPOS_TOPE:
+        if temp_c >= corte:
+            return nombre
+    return TIPOS_TOPE[-1][1]
+
+
+def leer_punto(grilla: np.ndarray, lat: float, lon: float) -> float | None:
+    """Temperatura del tope en un punto (el píxel de la grilla del radar), o None."""
+    scripts = str(RAIZ / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import corrector_tiempo_real as ct
+
+    h, w = grilla.shape
+    x, y = ct.a_pixel(lat, lon, w, h)
+    xi, yi = int(round(float(x))), int(round(float(y))
+    )
+    if not (0 <= xi < w and 0 <= yi < h):
+        return None
+    # Detrás de una nube muy alta la corrección de paralaje deja huecos sin medición: se toma
+    # el píxel medido más cercano, hasta 4 píxeles (~4 km, menos que el píxel de GOES de 2 km
+    # más la corrección). Más lejos no se inventa: "sin dato".
+    for r in range(0, 5):
+        ventana = grilla[max(0, yi - r):yi + r + 1, max(0, xi - r):xi + r + 1].astype(np.float32)
+        ok = np.isfinite(ventana)
+        if ok.any():
+            yy, xx = np.nonzero(ok)
+            d = (yy + max(0, yi - r) - yi) ** 2 + (xx + max(0, xi - r) - xi) ** 2
+            v = float(ventana[yy[np.argmin(d)], xx[np.argmin(d)]])
+            return round(v, 1)
+    return None
+
+
+def imagen_nubes(lat, lon, temp_c, grilla: np.ndarray | None = None) -> bytes:
     import cv2
 
-    grilla = _grilla(np.asarray(lat), np.asarray(lon), np.asarray(temp_c, np.float32))
+    if grilla is None:
+        grilla = grilla_temperatura(lat, lon, temp_c)
     valida = np.isfinite(grilla)
     base = np.where(valida, grilla, 30.0).astype(np.float32)
     grande = cv2.resize(base, (512 * ESCALA, 512 * ESCALA), interpolation=cv2.INTER_LINEAR)
