@@ -3373,7 +3373,13 @@ def _topes_por_track(radar_ts: Any) -> dict[str, dict[str, Any]]:
             continue
         hora = ((c13.get("sincronizacion") or {}).get("hora_satelite_utc")
                 or (alt.get("sincronizacion") or {}).get("hora_satelite_utc"))
+        # 02/12/2026: cuánto cambió el tope en 10 min (misma tormenta, goes19/por_tormenta.py),
+        # como DATO medido. Medido con herramientas/medir_tendencia_topes.py (3.953 casos): no
+        # anticipa que la tormenta se debilite (42 % con o sin calentamiento) y enfriarse apenas
+        # sube la chance de que crezca (28 % contra 21 %): no se usa como pronóstico.
+        cambio = _num(c13.get("enfriamiento_c_10min"), 1) if c13.get("estado") == "ok" else None
         salida[str(t.get("track_id"))] = {"altura_km": altura, "temperatura_c": temp, "hora_utc": hora,
+                                          "enfriamiento_c_10min": cambio,
                                           "fuente": "GOES-19 (altura: producto de NOAA, píxel de 10 km)"}
     return salida
 

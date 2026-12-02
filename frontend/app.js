@@ -601,7 +601,12 @@ function pintarListaTormentas() {
     const topeTxt = tp && (num(tp.temperatura_c) !== null || num(tp.altura_km) !== null)
       ? `<br><span class="suave">Tope de la nube (satélite${tp.hora_utc ? ", " + horaLocal(tp.hora_utc) : ""}): `
         + [num(tp.temperatura_c) !== null ? `${fmt(tp.temperatura_c)} °C` : null,
-           num(tp.altura_km) !== null ? `~${fmt(tp.altura_km, 1)} km de altura` : null].filter(Boolean).join(" · ") + "</span>" : "";
+           num(tp.altura_km) !== null ? `~${fmt(tp.altura_km, 1)} km de altura` : null,
+           // Solo el dato medido (no anticipa si crece o se debilita: medido el 02/12).
+           num(tp.enfriamiento_c_10min) !== null && Math.abs(tp.enfriamiento_c_10min) >= 3
+             ? (tp.enfriamiento_c_10min > 0 ? `se enfrió ${fmt(tp.enfriamiento_c_10min)} °C en 10 min`
+                                            : `se calentó ${fmt(-tp.enfriamiento_c_10min)} °C en 10 min`) : null
+          ].filter(Boolean).join(" · ") + "</span>" : "";
     return `<li data-n="${n}"><span class="num">N.º ${esc(t.id)}</span>
       <div><b>${esc(nombreCelda(t))}</b>${num(t.tamano_km2) ? ` · ${esc(fmt(t.tamano_km2))} km²` : ""}${tend ? ` · ${esc(tend)}` : ""}${orgTexto(t)}
       <br><span class="suave">a ${esc(fmt(d))} km al ${esc(donde)} de ${esc(loc ? loc.nombre : "el radar")} · ${esc(mov)}</span>${topeTxt}

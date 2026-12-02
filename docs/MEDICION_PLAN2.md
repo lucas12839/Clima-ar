@@ -213,3 +213,28 @@ nada más que tener muchos rayos. Cambios:
   página lo muestra en la lista de aciertos. Cuenta desde cero con la regla nueva.
 - Techo: pocas estaciones (17 a 20 saltos con estación cerca) y sin medición de granizo; con más
   casos se podrá decir qué trae una tormenta con muchos rayos.
+
+## GOES-19: ¿el tope que se calienta anticipa que la tormenta se debilita? (02/12/2026)
+
+`herramientas/medir_tendencia_topes.py`, con cada tormenta guardada del 20/11 al 01/12 (3.953 pasos de
+10 min de la misma tormenta): cambio del tope (p10 del canal 13) entre dos imágenes y qué hizo el radar
+en los 30 min siguientes (se debilita: el núcleo baja 5 dBZ o la tormenta se apaga lejos del borde;
+crece: sube 5 dBZ).
+
+| Tope | Casos | Se debilita | Crece |
+| --- | --- | --- | --- |
+| Todas | 3.953 | 42 % | 23 % |
+| Se calienta 3 °C o más en 10 min | 401 | 38 % | 24 % |
+| Se calienta 6 °C o más | 211 | 40 % | 23 % |
+| Se calienta 2 imágenes seguidas | 80 | 40 % | 20 % |
+| Estable | 2.941 | 42 % | 21 % |
+| Se enfría 3 °C o más | 611 | 39 % | 28 % |
+
+Tampoco anticipan el debilitamiento el píxel más frío, los rayos que caen a la mitad o se apagan, ni el
+radar que ya bajó (35 %: las tormentas suben y bajan). Con imágenes cada 10 min, el yunque frío queda
+arriba un rato después de que la celda se apaga, y la celda que se apaga suele dar paso a otra al lado.
+
+Resultado: **no se puede anticipar el debilitamiento con lo que tenemos** (techo). Enfriarse apenas sube
+la chance de crecer (28 % contra 21 %, igual en las dos mitades): ya se usa donde sirve, en el aviso de
+formación (nubes sin eco todavía). En la lista de tormentas de la página se muestra solo el dato medido
+("se enfrió 4 °C en 10 min" / "se calentó..."), sin decir qué va a pasar.
