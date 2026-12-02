@@ -146,6 +146,140 @@ def indice_elevacion(t_c: float | None, td_c: float | None, p_hpa: float | None,
 
 
 # ----------------------------------------------------------------------
+# Perfil completo (02/12/2026): energía (CAPE), inhibición (CIN), hasta dónde
+# sube la burbuja (nivel de equilibrio) y viento de 0 a 6 km
+# ----------------------------------------------------------------------
+
+NIVELES_HPA = (1000, 925, 850, 700, 600, 500, 400, 300, 250, 200)
+
+
+def _mezcla(td_c: float, p_hpa: float) -> float:
+    e = presion_vapor_hpa(td_c)
+    return EPS * e / max(p_hpa - e, 1e-3)
+
+
+def perfil_de_registro(r: dict) -> list[tuple[float, float, float | None, float | None]]:
+    """[(p hPa, T °C, humedad %, altura m)] de los niveles que trae el registro del modelo."""
+    salida = []
+    for p in NIVELES_HPA:
+        t = numero(r.get(f"temperature_{p}hPa"))
+        if t is None:
+            continue
+        salida.append((float(p), t, numero(r.get(f"relative_humidity_{p}hPa")),
+                       numero(r.get(f"geopotential_height_{p}hPa"))))
+    return salida
+
+
+def _interp_lnp(p: float, perfil: list, k: int) -> float | None:
+    """Valor k del perfil (ordenado de abajo hacia arriba) interpolado en ln p."""
+    for (p1, *a), (p2, *b) in zip(perfil, perfil[1:]):
+        if p1 >= p >= p2:
+            v1, v2 = a[k - 1], b[k - 1]
+            if v1 is None or v2 is None:
+                return v1 if v2 is None else v2
+            f = (math.log(p1) - math.log(p)) / (math.log(p1) - math.log(p2))
+            return v1 + f * (v2 - v1)
+    return None
+
+
+def burbuja_completa(t_c: float, td_c: float, p_hpa: float, perfil: list,
+                     z_sup_m: float | None = None) -> dict[str, Any] | None:
+    """CAPE, CIN y nivel de equilibrio de la burbuja de superficie (con temperatura virtual).
+
+    perfil: [(p, T, humedad, altura)] del modelo; se usan los niveles por encima de la
+    superficie. Necesita llegar por lo menos a 300 hPa: con menos, la energía quedaría
+    cortada (es lo que pasaba con el perfil hasta 500 hPa)."""
+    if None in (t_c, td_c, p_hpa):
+        return None
+    td_c = min(td_c, t_c)
+    arriba = [x for x in perfil if x[0] < p_hpa - 5]
+    if not arriba or min(x[0] for x in arriba) > 300:
+        return None
+    hr_sup = 100.0 * presion_vapor_hpa(td_c) / presion_vapor_hpa(t_c)
+    col = [(p_hpa, t_c, hr_sup, z_sup_m)] + sorted(arriba, key=lambda x: -x[0])
+    p_tope = col[-1][0]
+    r_sup = _mezcla(td_c, p_hpa)
+    p_l, t_l = nivel_condensacion(t_c, td_c, p_hpa)
+    t = t_c + 273.15
+    p = p_hpa
+    paso = 5.0
+    cape = cin = 0.0
+    p_lfc = p_el = None
+    flot_prev = None
+
+    def deriv(tk: float, ph: float) -> float:
+        rs = _rs(tk, ph)
+        return (RD * tk + LV * rs) / (ph * (CP + LV * LV * rs * EPS / (RD * tk * tk)))
+
+    while p - paso >= p_tope:
+        p2 = p - paso
+        if p2 >= p_l:            # seco
+            t2 = (t_c + 273.15) * (p2 / p_hpa) ** KAPPA
+            r_p = r_sup
+        else:
+            t0, pp = (t_l, p_l) if p > p_l else (t, p)
+            dp = p2 - pp
+            k1 = deriv(t0, pp)
+            k2 = deriv(t0 + k1 * dp / 2, pp + dp / 2)
+            k3 = deriv(t0 + k2 * dp / 2, pp + dp / 2)
+            k4 = deriv(t0 + k3 * dp, pp + dp)
+            t2 = t0 + dp * (k1 + 2 * k2 + 2 * k3 + k4) / 6.0
+            r_p = _rs(t2, p2)
+        te = _interp_lnp(p2, col, 1)
+        he = _interp_lnp(p2, col, 2)
+        if te is None:
+            break
+        r_e = (he / 100.0) * _rs(te + 273.15, p2) if he is not None else 0.0
+        tvp = t2 * (1 + 0.61 * r_p)
+        tve = (te + 273.15) * (1 + 0.61 * r_e)
+        flot = (tvp - tve)
+        dlnp = math.log(p) - math.log(p2)
+        if flot > 0:
+            if p_lfc is None:
+                p_lfc = p2
+            cape += RD * flot * dlnp
+            p_el = p2
+        elif p_lfc is None:
+            cin += RD * flot * dlnp
+        flot_prev = flot
+        t, p = t2, p2
+    z_el = _interp_lnp(p_el, col, 3) if p_el is not None else None
+    if p_el is not None and p_el <= p_tope + paso and flot_prev is not None and flot_prev > 0:
+        z_el = None      # la burbuja sigue subiendo por encima del último nivel: techo desconocido
+    return {"cape": round(cape), "cin": round(cin), "p_lfc_hpa": p_lfc, "p_el_hpa": p_el,
+            "z_el_km": round(z_el / 1000.0, 1) if z_el is not None else None}
+
+
+def viento_uv(vel: float | None, dir_grados: float | None) -> tuple[float, float] | None:
+    if vel is None or dir_grados is None:
+        return None
+    a = math.radians(dir_grados)
+    return -vel * math.sin(a), -vel * math.cos(a)
+
+
+def cizalladura_0_6(r: dict) -> float | None:
+    """Diferencia de viento (km/h) entre 10 m y 6 km sobre el suelo (interpolado por altura)."""
+    sup = viento_uv(numero(r.get("wind_speed_10m")), numero(r.get("wind_direction_10m")))
+    if sup is None:
+        return None
+    niveles = []
+    for p in NIVELES_HPA:
+        z = numero(r.get(f"geopotential_height_{p}hPa"))
+        uv = viento_uv(numero(r.get(f"wind_speed_{p}hPa")), numero(r.get(f"wind_direction_{p}hPa")))
+        if z is not None and uv is not None:
+            niveles.append((z, uv))
+    z_sup = numero(r.get("elevacion_m")) or 0.0
+    meta = z_sup + 6000.0
+    niveles.sort()
+    for (z1, a), (z2, b) in zip(niveles, niveles[1:]):
+        if z1 <= meta <= z2:
+            f = (meta - z1) / (z2 - z1)
+            u, v = a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])
+            return round(math.hypot(u - sup[0], v - sup[1]))
+    return None
+
+
+# ----------------------------------------------------------------------
 # Fuentes
 # ----------------------------------------------------------------------
 
