@@ -21,7 +21,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python herramientas/medir_perfil_completo.py --salida resultado_perfil.md
+      - run: python herramientas/medir_perfil_completo.py --salida resultado_perfil.md --solo-formacion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: casos
+          path: casos_formacion_perfil.json
       - name: Comentar el resultado
         env:
           GH_TOKEN: ${{ github.token }}

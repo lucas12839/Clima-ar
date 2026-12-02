@@ -155,6 +155,7 @@ def main(argv=None) -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--salida", default="resultado_perfil.md")
     a.add_argument("--desde", default="2026-11-20")
+    a.add_argument("--solo-formacion", action="store_true")
     args = a.parse_args(argv)
     md = ["## Perfil completo del modelo: medición (02/12/2026)\n"]
     ok, faltan = verificar_api()
@@ -200,7 +201,7 @@ def main(argv=None) -> int:
                               "dbz": s["dbz_max"], "nucleo55": s["dbz_max"] < 55 and bool(fut) and max(fut) >= 55,
                               "crece": bool(fut) and max(fut) >= s["dbz_max"] + 5, "con_futuro": bool(fut)})
 
-    puntos = sorted({redondear(c["lat"], c["lon"]) for c in form + tormentas})
+    puntos = sorted({redondear(c["lat"], c["lon"]) for c in form + ([] if args.solo_formacion else tormentas)})
     hasta = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
     print(f"{len(form)} nubes en formación, {len(tormentas)} pasos de tormenta, {len(puntos)} puntos")
     hist = bajar_historico(puntos, args.desde, hasta, variables)
@@ -209,6 +210,8 @@ def main(argv=None) -> int:
     for c in form:
         r, elev = registro(hist, c["lat"], c["lon"], c["t"])
         c.update({f"m_{k}": v for k, v in ambiente(r, elev).items()})
+        c["m_ie"] = ac.indice_elevacion(ac.numero((r or {}).get("temperature_2m")), ac.numero((r or {}).get("dew_point_2m")),
+                                        ac.numero((r or {}).get("surface_pressure")), ac.numero((r or {}).get("temperature_500hPa")))
         c["cape_modelo"] = ac.numero((r or {}).get("cape")) if r else None
         if ac.dist_km(c["lat"], c["lon"], *AERO) <= 40:
             aer = aeropuerto(c["t"])
@@ -226,11 +229,24 @@ def main(argv=None) -> int:
         ("CAPE >= 500 y CIN > -50 (poca tapa)", lambda c: n(c.get("m_cape")) >= 500 and n(c.get("m_cin")) > -50),
         ("CAPE >= 500 y CIN <= -50 (con tapa)", lambda c: n(c.get("m_cape")) >= 500 and c.get("m_cin") is not None and c["m_cin"] <= -50),
         ("Nivel de equilibrio >= 10 km", lambda c: n(c.get("m_z_el_km")) >= 10 or (c.get("m_p_el_hpa") or 999) <= 250),
+        ("INMINENTE de hoy (aprox.): CAPE modelo >= 500 e índice <= -2", lambda c: (c["cape_reg"] or 0) >= 500 and n(-(c.get("m_ie") if c.get("m_ie") is not None else 9e9)) >= 2),
+        ("PROBABLE de hoy (aprox.): CAPE modelo >= 500 e índice > -2", lambda c: (c["cape_reg"] or 0) >= 500 and (c.get("m_ie") is None or c["m_ie"] > -2)),
+        ("CAPE completo >= 1000 e índice <= -2", lambda c: n(c.get("m_cape")) >= 1000 and c.get("m_ie") is not None and c["m_ie"] <= -2),
+        ("CAPE modelo >= 500 y (índice <= -2 o CAPE completo >= 1000)", lambda c: (c["cape_reg"] or 0) >= 500 and ((c.get("m_ie") is not None and c["m_ie"] <= -2) or n(c.get("m_cape")) >= 1000)),
+        ("CAPE modelo >= 500 y CAPE completo < 1000 e índice > -2", lambda c: (c["cape_reg"] or 0) >= 500 and n(c.get("m_cape")) < 1000 and (c.get("m_ie") is None or c["m_ie"] > -2)),
+        ("CAPE completo 500 a 1000", lambda c: 500 <= n(c.get("m_cape")) < 1000),
+        ("CAPE completo >= 1000 o nivel de equilibrio >= 11 km", lambda c: n(c.get("m_cape")) >= 1000 or n(c.get("m_z_el_km")) >= 11 or (c.get("m_p_el_hpa") or 999) <= 220),
+        ("CAPE modelo < 500 y CAPE completo >= 500", lambda c: (c["cape_reg"] or 0) < 500 and n(c.get("m_cape")) >= 500),
         ("Viento 0-6 km >= 40 km/h", lambda c: n(c.get("m_ciz_0_6")) >= 40),
         ("Con el aeropuerto (40 km): CAPE >= 500", lambda c: n(c.get("a_cape")) >= 500),
         ("Con el aeropuerto (40 km): CAPE < 500", lambda c: c.get("a_cape") is not None and c["a_cape"] < 500),
     ]
     md.append(tabla("Nubes en formación (acierto estricto: eco de tormenta nuevo en la misma nube)", filas, form))
+    Path("casos_formacion_perfil.json").write_text(json.dumps(form, ensure_ascii=False, default=str), encoding="utf-8")
+    if args.solo_formacion:
+        Path(args.salida).write_text("\n".join(md) + "\n", encoding="utf-8")
+        print("\n".join(md))
+        return 0
 
     for c in tormentas:
         r, elev = registro(hist, c["lat"], c["lon"], c["t"])
