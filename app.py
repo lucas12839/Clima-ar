@@ -3349,6 +3349,35 @@ def _lluvia_por_track(radar_ts: Any) -> dict[str, str]:
     return salida
 
 
+GOES_STATE_FILE = DATA_BASE_DIR / "data" / "goes19" / "goes19_state.json"
+
+
+def _topes_por_track(radar_ts: Any) -> dict[str, dict[str, Any]]:
+    """Plan 2, punto 5 (02/12/2026): altura y temperatura del tope de cada tormenta según
+    GOES-19, como dato vertical aparte del radar (el radar público solo da la reflectividad
+    máxima de la columna, ZH MAX, sin alturas). Altura: producto de altura del tope de NOAA
+    (ABI-L2-ACHAF, píxel de 10 km), la más alta sobre la celda; temperatura: canal 13, la
+    más fría. Solo si el satélite es de la misma imagen de radar (si no, no se muestra)."""
+    goes = read_json(GOES_STATE_FILE) or {}
+    pt = goes.get("por_tormenta") or {}
+    if not radar_ts or parse_iso(pt.get("frame_radar_utc")) != parse_iso(radar_ts):
+        return {}
+    salida = {}
+    for t in pt.get("tormentas") or []:
+        if not isinstance(t, dict):
+            continue
+        alt, c13 = t.get("altura_topes") or {}, t.get("c13") or {}
+        altura = _num(alt.get("max_km"), 1) if alt.get("estado") == "ok" else None
+        temp = _num(c13.get("min_c"), 1) if c13.get("estado") == "ok" else None
+        if altura is None and temp is None:
+            continue
+        hora = ((c13.get("sincronizacion") or {}).get("hora_satelite_utc")
+                or (alt.get("sincronizacion") or {}).get("hora_satelite_utc"))
+        salida[str(t.get("track_id"))] = {"altura_km": altura, "temperatura_c": temp, "hora_utc": hora,
+                                          "fuente": "GOES-19 (altura: producto de NOAA, píxel de 10 km)"}
+    return salida
+
+
 def _tormentas_mapa() -> list[dict[str, Any]]:
     seguimiento = read_json(SEGUIMIENTO_FILE) or {}
     evolucion = read_json(EVOLUCION_FILE) or {}
@@ -3384,6 +3413,7 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
     salida = []
     rayos = _rayos_posiciones(RAYOS_CELDA_MIN)
     lluvia_nucleo = _lluvia_por_track(seguimiento.get("ultimo_radar_timestamp"))
+    topes = _topes_por_track(seguimiento.get("ultimo_radar_timestamp"))
 
     for t in seguimiento.get("tracks") or []:
         if not isinstance(t, dict):
@@ -3449,6 +3479,7 @@ def _tormentas_mapa() -> list[dict[str, Any]]:
                 )
                 if rayos is not None else None
             ),
+            "tope": topes.get(tid),
             "recorrido": recorrido,
             "historia": _historia_celda(historial_completo),
             "pronostico": futuro,
