@@ -363,3 +363,109 @@ main { max-width: 760px; margin: 0 auto; padding: 14px max(4vw, 12px) 8px; }
 .aciertos-lista .ac-num { font-weight: 700; font-size: 14px; text-align: right; }
 .aciertos-lista small { grid-column: 1 / -1; font-size: 12px; color: var(--suave); }
 .aciertos-lista li[data-e="sin medir"] .ac-num, .aciertos-lista li[data-e="sin forma de medir"] .ac-num { color: var(--suave); font-weight: 600; }
+
+/* ---------- Tarjeta principal nueva (01/12/2026, diseño pedido por Lucas) ---------- */
+.foco { padding: 0; }
+.foco > :not(.portada) { margin-left: 14px; margin-right: 14px; }
+.foco::before { z-index: 2; }
+.portada { position: relative; overflow: hidden; border-radius: 17px 17px 0 0; min-height: 230px; padding: 18px 16px 14px;
+  background: linear-gradient(180deg, #2f6fb8 0%, #5d9ad6 55%, #9cc6ea 100%); }
+.portada[data-fase="amanecer"] { background: linear-gradient(180deg, #24365e 0%, #6b6a9a 45%, #f0a36b 85%, #ffcf8a 100%); }
+.portada[data-fase="atardecer"] { background: linear-gradient(180deg, #1c2a4d 0%, #4a4f80 40%, #e0784a 82%, #ffb35a 100%); }
+.portada[data-fase="noche"] { background: linear-gradient(180deg, #070f1f 0%, #10203d 60%, #1b2f52 100%); }
+.portada[data-cielo="nublado"], .portada[data-cielo="lluvia"], .portada[data-cielo="tormenta"] { filter: saturate(.55); }
+.portada[data-fase="dia"][data-cielo="nublado"] { background: linear-gradient(180deg, #5b6f8c 0%, #8597b0 60%, #a9b7c9 100%); }
+.portada[data-fase="dia"][data-cielo="lluvia"], .portada[data-fase="dia"][data-cielo="tormenta"] { background: linear-gradient(180deg, #34435c 0%, #56677f 60%, #75849a 100%); }
+.portada-cielo { position: absolute; inset: 0; }
+.portada-cielo svg { position: absolute; right: 0; bottom: 0; width: 100%; height: 100%; }
+/* Velo a la izquierda para que el texto se lea sobre cualquier cielo. */
+.portada::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 20, 38, .82) 0%, rgba(10, 20, 38, .55) 45%, rgba(10, 20, 38, .05) 80%); }
+.portada-txt { position: relative; z-index: 1; }
+.estrellas circle { fill: #fff; opacity: .7; }
+.luna-cielo { fill: #e9eef8; filter: drop-shadow(0 0 6px rgba(255, 255, 255, .5)); }
+.sol-cielo { fill: #ffe27a; filter: drop-shadow(0 0 12px rgba(255, 220, 120, .9)); }
+.nube path { fill: #e8eef7; opacity: .55; }
+.nube.n1 path { fill: #c8d3e3; opacity: .5; }
+.nube.n2 path { fill: #9fb0c8; opacity: .55; }
+.portada[data-fase="noche"] .nube path { fill: #4a5b78; opacity: .6; }
+.portada[data-fase="atardecer"] .nube path, .portada[data-fase="amanecer"] .nube path { fill: #3a3f63; opacity: .7; }
+.portada[data-cielo="lluvia"] .nube path, .portada[data-cielo="tormenta"] .nube path { fill: #4b566c; opacity: .8; }
+.gotas path { stroke: #9cc3f5; stroke-width: 1.4; stroke-linecap: round; opacity: .7; }
+.rayo-cielo { fill: #ffd45e; filter: drop-shadow(0 0 6px #ffd45e); }
+.ciudad path { fill: #0a1426; opacity: .92; }
+.portada[data-fase="dia"] .ciudad path { fill: #1c2c47; }
+
+.portada .foco-nombre { font-size: clamp(26px, 8vw, 36px); text-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+.portada .nivel { box-shadow: 0 0 0 2px rgba(255, 255, 255, .15); }
+.portada .nivel[data-n="1"] { background: #1d6b3a; color: #fff; box-shadow: 0 0 0 2px #74e08f; }
+.portada .vivo-titulo { margin-top: 4px; color: #6ff0a0; }
+.portada-temp { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; }
+.portada .temp { font-size: clamp(64px, 20vw, 88px); line-height: .95; text-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.portada .temp small { font-size: .42em; color: var(--texto); vertical-align: top; position: relative; top: .25em; }
+.portada .cielo-icono { width: 86px; height: 86px; }
+.portada-viento { margin: 2px 0 0; font-weight: 700; font-size: 16px; }
+.portada-viento i { font-style: normal; margin: 0 10px; color: var(--suave); }
+.portada-resumen { margin: 4px 0 0; font: 500 18px/1.35 "Red Hat Text", sans-serif; color: #d7e2f2; }
+.portada-resumen .foco-ahora { font-size: 14px; }
+
+.fila-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px !important;
+  border: 1px solid rgba(95, 208, 224, .45); border-radius: 16px; background: #182b47; padding: 10px 4px; }
+.dato { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+.dato + .dato { border-left: 1px solid var(--borde); }
+.dato svg { width: 30px; height: 30px; flex: none; fill: #3db7f0; }
+.dato svg.linea { fill: none; stroke: #dfe8f5; stroke-width: 1.8; stroke-linecap: round; }
+.dato-nombre { display: block; font-size: 13px; font-weight: 600; color: #dfe8f5; }
+.dato b { display: block; font: 800 22px/1.15 "Red Hat Display", sans-serif; white-space: nowrap; }
+.dato small { display: block; font-size: 12px; color: var(--suave); line-height: 1.25; }
+.foco .prediccion { margin-top: 12px; }
+
+.portada-grilla { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+.radar-mini { border: 1px solid rgba(95, 208, 224, .35); border-radius: 16px; padding: 10px; background: #13233b; }
+.radar-cabeza { margin-bottom: 8px; flex-wrap: nowrap; }
+.radar-cabeza h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; flex: 1 1 auto; }
+.antena { width: 26px; height: 26px; fill: none; stroke: var(--acento); stroke-width: 1.8; stroke-linecap: round; }
+.radio-km { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.radar-mini .mapa { border-radius: 10px; }
+.radar-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.radar-pie .pie { margin: 0; }
+.radar-mini .escala-radar { margin-top: 6px; }
+
+.portada-lado { display: grid; gap: 12px; align-content: start; }
+a.cuenta { color: var(--texto); text-decoration: none; position: relative; padding-right: 30px; margin-bottom: 0;
+  background: linear-gradient(90deg, rgba(95, 208, 224, .18), rgba(95, 208, 224, .05)); border-left-width: 5px; }
+a.cuenta::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 30px; color: var(--texto); }
+.aviso-icono { width: 54px; height: 54px; flex: none; }
+.aviso-icono svg { width: 100%; height: 100%; }
+.cuenta-txt strong { font: 800 19px/1.25 "Red Hat Display", sans-serif; }
+.cuenta-txt small { font-size: 14px; color: #c9d6ea; }
+.mini-fen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mini { border: 1px solid var(--borde); background: #182b47; border-radius: 14px; padding: 12px 8px; text-align: center; display: grid; justify-items: center; gap: 2px; }
+.mini svg { width: 34px; height: 34px; fill: #3db7f0; }
+#miniRayos svg { fill: #ffd23f; }
+.mini[data-g="0"] svg { opacity: .9; }
+.mini[data-g="2"] { border-color: var(--n2); } .mini[data-g="3"] { border-color: var(--n3); } .mini[data-g="4"] { border-color: var(--n4); }
+.mini b { font: 800 20px "Red Hat Display", sans-serif; }
+.mini span { font-size: 15px; color: #c9d6ea; }
+
+.info-linea { display: flex; gap: 10px; align-items: center; margin-top: 12px !important; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid rgba(95, 208, 224, .45); background: #182b47; font-size: 16px; }
+.info-linea::before { content: "i"; flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--texto); display: grid; place-items: center; font: 700 15px "Red Hat Display", sans-serif; }
+.info-linea:empty { display: none; }
+.ver-mas { margin: 12px 14px 14px !important; }
+.ver-mas summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.ver-mas .chips { margin-top: 10px; }
+.foco .atraso { margin-top: 12px; }
+
+/* Datos viejos en pantalla mientras llega lo nuevo (al volver a la página). */
+#general.actualizando .foco, #general.actualizando .loc-grid, #general.actualizando .lista-tormentas { opacity: .45; transition: opacity .2s; }
+#general.actualizando .vivo-titulo { color: #ffd27a; }
+#general.actualizando .latido { background: #ffd27a; }
+
+@media (min-width: 640px) {
+  .portada-grilla { grid-template-columns: 1.15fr 1fr; }
+}
+@media (max-width: 520px) {
+  .fila-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+  .dato:nth-child(3) { border-left: 0; }
+  .dato b { font-size: 20px; }
+}
