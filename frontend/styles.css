@@ -478,3 +478,37 @@ a.cuenta::after { content: "›"; position: absolute; right: 12px; top: 50%; tra
   .dato:nth-child(3) { border-left: 0; }
   .dato b { font-size: 20px; }
 }
+
+/* ---------- Vista Meteorólogos: modos, barra de tiempo y panel de la cruz (02/12/2026) ---------- */
+.modos { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+.modos::-webkit-scrollbar { display: none; }
+.modo { flex: 0 0 auto; min-height: 40px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--borde);
+  background: #1d3150; color: var(--texto); font: 600 14px "Red Hat Text", sans-serif; text-decoration: none;
+  display: inline-flex; align-items: center; }
+.modo[aria-selected="true"] { background: var(--acento); color: #06202a; border-color: var(--acento); }
+.modo.enlace { color: var(--suave); }
+.sat-rotulo { position: absolute; right: 8px; top: 8px; z-index: 500; pointer-events: none; font-size: 11px;
+  background: rgba(15, 27, 45, .8); color: #cfe0f5; padding: 2px 7px; border-radius: 6px; }
+.linea-tiempo { display: grid; gap: 8px; margin-top: 10px; background: #13223a;
+  border: 1px solid var(--borde); border-radius: 14px; padding: 10px; }
+.botones-tiempo { display: flex; align-items: center; gap: 8px; justify-content: center; }
+#ultimoSat { margin-left: auto; }
+.boton.redondo { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 15px; flex: 0 0 auto; }
+.boton.redondo.grande { width: 48px; height: 48px; background: var(--acento); color: #06202a; font-size: 18px; border: 0; }
+.boton.chico { flex: 0 0 auto; }
+.barra-tiempo { position: relative; padding: 0 4px 18px; }
+.barra-tiempo input[type=range] { width: 100%; accent-color: var(--acento); margin: 0; }
+.marcas-tiempo { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; font-size: 11px; color: var(--suave); }
+.marcas-tiempo span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.marcas-tiempo span:first-child { transform: none; }
+.marcas-tiempo span:last-child:not(:first-child) { transform: translateX(-100%); }
+.panel-cruz { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dato-cruz { display: flex; gap: 8px; align-items: flex-start; background: #13223a; border: 1px solid var(--borde);
+  border-radius: 12px; padding: 10px; }
+.dato-cruz:first-child { grid-column: 1 / -1; }
+.dato-cruz .ic { font-size: 20px; color: var(--acento); width: 24px; text-align: center; line-height: 1.2; }
+.dato-cruz small { display: block; color: var(--suave); font-size: 12px; line-height: 1.3; }
+.dato-cruz b { display: block; font: 700 18px/1.25 "Red Hat Display", sans-serif; }
+.escalas { display: grid; gap: 8px; margin-top: 10px; }
+.escalas .escala-radar small { display: block; color: var(--suave); font-size: 12px; margin-bottom: 3px; }
+@media (min-width: 900px) { .panel-cruz { grid-template-columns: repeat(3, 1fr); } .dato-cruz:first-child { grid-column: auto; } }

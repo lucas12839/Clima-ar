@@ -164,26 +164,58 @@
 
 <main id="meteo" class="oculto">
   <section class="tarjeta mapa-tarjeta">
-    <div class="titulo-fila">
-      <h2>Satélite</h2>
-      <div class="botones">
-        <button id="animarSat" class="boton">Animar</button>
-        <button id="ultimoSat" class="boton">Último</button>
-      </div>
+    <!-- 02/12/2026: modos del mapa, barra de tiempo y panel de la cruz (boceto de Lucas). -->
+    <div class="modos" role="tablist" aria-label="Qué se ve en el mapa">
+      <button class="modo" data-modo="ambos" aria-selected="true">Satélite + Radar</button>
+      <button class="modo" data-modo="satelite" aria-selected="false">Satélite</button>
+      <button class="modo" data-modo="radar" aria-selected="false">Radar</button>
+      <a class="modo enlace" href="#meteoContenido">Análisis</a>
+      <a class="modo enlace" href="#tormentasMeteo">Tormentas</a>
     </div>
     <div class="mapa-con-mira">
       <div id="mapaSat" class="mapa"></div>
       <div class="mira" aria-hidden="true"></div>
       <div id="miraTope" class="mira-tope oculto"></div>
-      <div id="miraDato" class="mira-dato">—</div>
+      <div id="satRotulo" class="sat-rotulo">GOES-19 canal 13 + RMA10</div>
     </div>
-    <div class="escala-radar" aria-label="Temperatura del tope de las nubes">
-      <div class="barra-color barra-sat"></div>
-      <div class="marcas"><span style="left:0">0 °C</span><span style="left:30%">-30</span><span style="left:50%">-45</span><span style="left:72%">-62</span><span style="left:100%">-90 °C</span></div>
+    <div class="linea-tiempo">
+      <div class="botones-tiempo">
+        <button id="satAtras" class="boton redondo" aria-label="Imagen anterior">⏮</button>
+        <button id="satPlay" class="boton redondo grande" aria-label="Reproducir">▶</button>
+        <button id="satAdelante" class="boton redondo" aria-label="Imagen siguiente">⏭</button>
+        <button id="satVel" class="boton chico" aria-label="Velocidad">1×</button>
+        <button id="ultimoSat" class="boton chico">Último</button>
+      </div>
+      <div class="barra-tiempo">
+        <input id="satBarra" type="range" min="0" max="0" value="0" aria-label="Hora de la imagen">
+        <div id="satMarcas" class="marcas-tiempo"></div>
+      </div>
     </div>
-    <label class="interruptor"><input type="checkbox" id="radarEncima"> Mostrar el radar encima</label>
     <p id="satHora" class="pie"></p>
-    <p class="pie">GOES-19, canal 13 (infrarrojo), última hora: temperatura del tope de la nube. Más fría = nube más alta y tormenta más desarrollada. Rayitos lilas: cada uno es un rayo del detector GLM (10 min de cada imagen); destellan los de los últimos 5 min. La mira del centro cuenta los rayos a 15 km y arriba muestra la temperatura medida del tope de la nube en ese punto (dato del canal 13, no el color de la imagen), con la hora de la imagen: mové el mapa para medir otra zona. Con la temperatura sola no se distingue un cirro de un yunque de tormenta: por eso dice "puede ser".</p>
+    <div class="panel-cruz" aria-label="Lo que hay en la cruz del mapa">
+      <div class="dato-cruz"><span class="ic">☁</span><div><small>Tope de la nube</small><b id="pcTope">—</b><small id="pcTipo"></small></div></div>
+      <div class="dato-cruz"><span class="ic">⇅</span><div><small>Cambio del tope (10 min)</small><b id="pcCambio">—</b><small>dato medido; no anticipa si crece o se debilita</small></div></div>
+      <div class="dato-cruz"><span class="ic">◎</span><div><small>Radar en la cruz</small><b id="pcRadar">—</b><small id="pcRadarHora"></small></div></div>
+      <div class="dato-cruz"><span class="ic">ϟ</span><div><small>Rayos a 15 km (10 min)</small><b id="pcRayos">—</b><small id="miraDato"></small></div></div>
+      <div class="dato-cruz"><span class="ic">➜</span><div><small>Tormenta más cercana</small><b id="pcMov">—</b><small id="pcMovDet"></small></div></div>
+    </div>
+    <div class="escalas">
+      <div class="escala-radar" id="escalaSat" aria-label="Temperatura del tope de las nubes">
+        <small>Tope de la nube (°C)</small>
+        <div class="barra-color barra-sat"></div>
+        <div class="marcas"><span style="left:0">0</span><span style="left:30%">-30</span><span style="left:50%">-45</span><span style="left:72%">-62</span><span style="left:100%">-90</span></div>
+      </div>
+      <div class="escala-radar oculto" id="escalaSatGris" aria-label="Topes de tormenta">
+        <small>Nubes en gris · línea fina: tope de −50 °C · línea gruesa: −65 °C (tormenta desarrollada)</small>
+      </div>
+      <div class="escala-radar" id="escalaRadar" aria-label="Reflectividad del radar">
+        <small>Radar (dBZ)</small>
+        <div class="barra-color barra-radar"></div>
+        <div class="marcas"><span style="left:0">8</span><span style="left:18%">16</span><span style="left:45%">26</span><span style="left:65%">33</span><span style="left:84%">40</span><span style="left:100%">50+</span></div>
+      </div>
+    </div>
+    <input type="checkbox" id="radarEncima" class="oculto" checked>
+    <p class="pie">GOES-19, canal 13 (infrarrojo): temperatura del tope de la nube; más fría = nube más alta. Con el radar encima, las nubes van en gris y los topes de tormenta se marcan con líneas, para no confundirlos con los colores del radar. Rayitos lilas: rayos del detector GLM (10 min de cada imagen). Los datos del panel son del punto de la cruz y de la imagen que se está viendo, con su hora: mové el mapa para medir otra zona.</p>
   </section>
   <p id="meteoEstado" class="pie">Cargando datos completos…</p>
   <div id="meteoContenido"></div>

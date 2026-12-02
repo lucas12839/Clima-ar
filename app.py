@@ -3934,25 +3934,35 @@ def _satelite_lista() -> list[dict[str, Any]]:
     return salida or _SAT_LISTA["lista"]
 
 
-def _satelite_png(item: dict[str, Any]) -> bytes | None:
+def _satelite_png(item: dict[str, Any], modo: str = "color") -> bytes | None:
     import numpy as np
 
     import satelite_visual
     from goes19.geospatial import prepare_goes_domain_multi
 
     clave = item["clave"]
+    llave = clave if modo == "color" else f"{clave}|{modo}"
     with _SAT_LOCK:
-        if clave in _SAT_IMG:
-            return _SAT_IMG[clave]
+        if llave in _SAT_IMG:
+            return _SAT_IMG[llave]
+        g = _SAT_TEMP.get(clave)
+    if g is not None and modo != "color":
+        # Ya está la temperatura de esa imagen: se pinta sin volver a bajarla.
+        datos = satelite_visual.imagen_nubes(None, None, None, grilla=g.astype(np.float32), modo=modo)
+        with _SAT_LOCK:
+            _SAT_IMG[llave] = datos
+            while len(_SAT_IMG) > SATELITE_IMAGENES * 4:
+                _SAT_IMG.pop(next(iter(_SAT_IMG)))
+        return datos
     dominio = prepare_goes_domain_multi(item["url"], ["CMI"], radio_km=_RADAR_RADIUS_KM + 25.0)
     lat, lon = dominio["latitude"], dominio["longitude"]
     temp = np.asarray(dominio["datos"]["CMI"], np.float32) - 273.15
     grilla = satelite_visual.grilla_temperatura(lat, lon, temp)
-    datos = satelite_visual.imagen_nubes(lat, lon, temp, grilla=grilla)
+    datos = satelite_visual.imagen_nubes(lat, lon, temp, grilla=grilla, modo=modo)
     with _SAT_LOCK:
-        _SAT_IMG[clave] = datos
+        _SAT_IMG[llave] = datos
         _SAT_TEMP[clave] = grilla.astype(np.float16)
-        while len(_SAT_IMG) > SATELITE_IMAGENES * 2:
+        while len(_SAT_IMG) > SATELITE_IMAGENES * 4:
             _SAT_IMG.pop(next(iter(_SAT_IMG)))
         while len(_SAT_TEMP) > SATELITE_IMAGENES * 2:
             _SAT_TEMP.pop(next(iter(_SAT_TEMP)))
@@ -3997,14 +4007,14 @@ def satelite():
 
 
 @app.get("/satelite/nubes/{clave}")
-def satelite_nubes(clave: str):
-    if len(clave) != 12 or not clave.isdigit():
+def satelite_nubes(clave: str, modo: str = "color"):
+    if len(clave) != 12 or not clave.isdigit() or modo not in ("color", "gris"):
         return JSONResponse(status_code=400, content={"ok": False, "error": "clave_invalida"})
     try:
         item = next((i for i in _satelite_lista() if i["clave"] == clave), None)
         if item is None:
             return JSONResponse(status_code=404, content={"ok": False, "error": "imagen_no_disponible"})
-        datos = _satelite_png(item)
+        datos = _satelite_png(item, modo)
     except Exception as exc:
         return JSONResponse(
             status_code=503,
@@ -4012,6 +4022,43 @@ def satelite_nubes(clave: str):
         )
     # Una imagen ya publicada no cambia.
     return Response(content=datos, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/radar/punto")
+def radar_punto(lat: float, lon: float, clave: str | None = None):
+    """Reflectividad (dBZ) del radar en un punto, en la imagen `clave` (AAAAMMDDhhmmss) o la
+    última; la misma limpieza que el mapa (ecos descartados por la estructura afuera)."""
+    import numpy as np
+    from PIL import Image
+
+    import radar_visual
+    from scripts import corrector_tiempo_real as ct
+
+    if clave is not None and (len(clave) != 14 or not clave.isdigit()):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "clave_invalida"})
+    if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "pedido_invalido"})
+    path = HISTORY_DIR / f"{clave}.png" if clave else ACTUAL_IMAGE
+    valido, _ = png_is_valid(path)
+    if not valido:
+        return JSONResponse(status_code=404, content={"ok": False, "error": "imagen_no_disponible"})
+    if _dist_km(_RADAR_LAT, _RADAR_LON, lat, lon) > _RADAR_RADIUS_KM:
+        return {"ok": True, "dentro": False}
+    with Image.open(path) as img:
+        img.load()
+        dbz = radar_visual.decodificar(img)
+    if dbz is None:
+        return JSONResponse(status_code=503, content={"ok": False, "error": "paleta_desconocida"})
+    campo = radar_visual.limpiar(dbz, radar_visual._mascara_clutter(CLUTTER_PNG, dbz.shape))
+    h, w = campo.shape
+    x, y = ct.a_pixel(lat, lon, w, h)
+    xi, yi = int(round(float(x))), int(round(float(y)))
+    ventana = campo[max(0, yi - 1):yi + 2, max(0, xi - 1):xi + 2]   # ~3 km: el píxel y sus vecinos
+    v = float(np.nanmax(ventana)) if ventana.size and np.isfinite(ventana).any() else None
+    hay = v is not None and v >= radar_visual.UMBRAL_VISIBLE_DBZ
+    hora = (datetime.strptime(clave, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).isoformat() if clave
+            else (read_json(SEGUIMIENTO_FILE) or {}).get("ultimo_radar_timestamp"))
+    return {"ok": True, "dentro": True, "dbz": round(v, 1) if hay else None, "hora_utc": hora}
 
 
 @app.get("/satelite/tope/{clave}")
@@ -4033,7 +4080,25 @@ def satelite_tope(clave: str, lat: float, lon: float):
     if _dist_km(_RADAR_LAT, _RADAR_LON, lat, lon) > _RADAR_RADIUS_KM:
         return {"ok": True, "dentro": False, "hora_utc": item["hora_utc"]}
     t = satelite_visual.leer_punto(grilla, lat, lon) if grilla is not None else None
+    # Cambio en ese punto respecto de la imagen anterior (8 a 12 min antes): DATO medido, no
+    # pronóstico (medido el 02/12: el tope que se calienta no anticipa que la tormenta se
+    # debilite). Ojo: en un punto fijo también cambia porque la nube se mueve.
+    cambio, hora_prev = None, None
+    try:
+        lista = _satelite_lista()
+        i = next(k for k, x in enumerate(lista) if x["clave"] == clave)
+        if i > 0 and t is not None:
+            prev = lista[i - 1]
+            minutos = (parse_iso(item["hora_utc"]) - parse_iso(prev["hora_utc"])).total_seconds() / 60.0
+            if 8.0 <= minutos <= 12.0:
+                gp = _satelite_grilla(prev)
+                tp = satelite_visual.leer_punto(gp, lat, lon) if gp is not None else None
+                if tp is not None:
+                    cambio, hora_prev = round(t - tp, 1), prev["hora_utc"]
+    except Exception:
+        cambio = None
     return {"ok": True, "dentro": True, "hora_utc": item["hora_utc"], "temperatura_c": t,
+            "cambio_10min_c": cambio, "hora_anterior_utc": hora_prev,
             "tipo": satelite_visual.tipo_de_tope(t) if t is not None else None,
             "fuente": "GOES-19, canal 13 (temperatura medida del tope, paralaje corregido)"}
 

@@ -113,7 +113,47 @@ def leer_punto(grilla: np.ndarray, lat: float, lon: float) -> float | None:
     return None
 
 
-def imagen_nubes(lat, lon, temp_c, grilla: np.ndarray | None = None) -> bytes:
+# Modo "Satélite + Radar" (02/12/2026): el radar usa casi todos los colores (celeste a
+# violeta y blanco), así que las nubes van en gris y los topes de tormenta se marcan con
+# líneas (no con relleno): -50 °C línea fina y -65 °C línea gruesa. Una línea no se confunde
+# con un eco del radar, que siempre es una mancha rellena.
+GRISES = [
+    (20.0, (0, 0, 0, 0)),
+    (8.0, (110, 110, 115, 35)),
+    (0.0, (150, 150, 155, 95)),
+    (-15.0, (190, 190, 195, 140)),
+    (-30.0, (215, 215, 220, 165)),
+    (-50.0, (235, 235, 240, 180)),
+    (-90.0, (250, 250, 252, 190)),
+]
+CONTORNOS = [(-50.0, (205, 185, 255, 255), 2), (-65.0, (235, 220, 255, 255), 4)]
+
+
+def _colorear_con(temp: np.ndarray, escala) -> np.ndarray:
+    xs = np.array([c[0] for c in escala][::-1], dtype=np.float32)
+    rgba = np.zeros(temp.shape + (4,), dtype=np.float32)
+    t = np.where(np.isfinite(temp), temp, 99.0)
+    for k in range(4):
+        ys = np.array([c[1][k] for c in escala][::-1], dtype=np.float32)
+        rgba[..., k] = np.interp(t, xs, ys)
+    rgba[~np.isfinite(temp)] = 0.0
+    return np.clip(rgba, 0, 255).astype(np.uint8)
+
+
+def _con_contornos(rgba: np.ndarray, temp: np.ndarray) -> np.ndarray:
+    import cv2
+
+    t = np.where(np.isfinite(temp), temp, 99.0)
+    for corte, color, grosor in CONTORNOS:
+        mascara = (t <= corte).astype(np.uint8)
+        # Topes de menos de ~4 km de lado no se marcan (ruido de un píxel).
+        mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        contornos, _ = cv2.findContours(mascara, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(rgba, contornos, -1, color, grosor, lineType=cv2.LINE_AA)
+    return rgba
+
+
+def imagen_nubes(lat, lon, temp_c, grilla: np.ndarray | None = None, modo: str = "color") -> bytes:
     import cv2
 
     if grilla is None:
@@ -132,6 +172,10 @@ def imagen_nubes(lat, lon, temp_c, grilla: np.ndarray | None = None) -> bytes:
     grande[~mascara] = np.nan
     buf = io.BytesIO()
     # 64 colores alcanzan para la escala y la imagen pesa varias veces menos.
-    img = Image.fromarray(_colorear(grande), "RGBA").quantize(64, method=Image.Quantize.FASTOCTREE)
+    if modo == "gris":
+        rgba = _con_contornos(_colorear_con(grande, GRISES), grande)
+    else:
+        rgba = _colorear(grande)
+    img = Image.fromarray(rgba, "RGBA").quantize(64, method=Image.Quantize.FASTOCTREE)
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
