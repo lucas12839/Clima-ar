@@ -800,6 +800,13 @@ jobs:
           # pudo ver. Lo compara el medidor (climaar-calibracion.yml). Nunca corta el ciclo.
           timeout 30 python scripts/registro_avisos.py || echo "AVISO: registro de avisos no disponible en este ciclo"
 
+      - name: Advertencia por calor (umbrales del SMN, se ve)
+        run: |
+          # Ola de calor y calor extremo en las máximas con los umbrales del SMN para Bahía
+          # Blanca; medido con el aeropuerto, pronóstico del modelo europeo (una vez por hora).
+          # Lo controla el verificador. Nunca corta el ciclo.
+          timeout 60 python scripts/calor.py || echo "AVISO: advertencia por calor no disponible en este ciclo"
+
       - name: Verificador único (plan 2, bloque 11)
         run: |
           # Cada herramienta que se ve registra qué dijo, dónde y hasta cuándo, y se controla

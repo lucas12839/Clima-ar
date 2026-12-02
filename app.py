@@ -3152,6 +3152,28 @@ def _formacion_por_localidad() -> dict[str, dict[str, Any]]:
     return salida
 
 
+CALOR_FILE = IA_DIR / "calor.json"
+CALOR_MAX_MIN = 180.0   # el calor dura días: hasta 3 h sin ciclo se sigue mostrando, después no
+
+
+def _calor() -> dict[str, Any] | None:
+    """Advertencia por calor (scripts/calor.py, umbrales del SMN) con su acierto del
+    verificador. Sin calor, o con el dato viejo, no se muestra nada."""
+    from scripts.estaciones.frescura import edad_min
+
+    datos = read_json(CALOR_FILE) or {}
+    edad = edad_min(datos.get("generado_utc"))
+    if edad is None or edad > CALOR_MAX_MIN or datos.get("estado") in (None, "sin_calor"):
+        return None
+    r = _aciertos_por_herramienta().get("calor") or {}
+    posible = str(datos.get("estado")).startswith("posible_")
+    return {"estado": datos.get("estado"), "nombre": datos.get("nombre"), "texto": datos.get("texto"),
+            "dias": datos.get("dias"), "localidades": ["bahia_blanca", "ingeniero_white", "general_cerri"],
+            # Lo medido no necesita acierto; lo pronosticado lleva el del verificador.
+            "medicion": ({"estado": r.get("estado") or "sin medir", "casos": r.get("casos"),
+                          "de_cada_10": r.get("de_cada_10")} if posible else None)}
+
+
 def _prediccion_por_localidad() -> dict[str, dict[str, Any]]:
     """Frase "¿se acerca algo?" de cada localidad (siempre dice algo). Los minutos
     se calculan ahora con la hora de llegada guardada, no los del ciclo."""
@@ -3709,6 +3731,7 @@ def resumen() -> dict[str, Any]:
         "localidades": _localidades_resumen(),
         "tormentas": tormentas,
         "organizacion": _resumen_organizacion(tormentas),
+        "calor": _calor(),
         # Plan 2, bloque 12: el ambiente del modelo dice "favorable" solo si el radar o el
         # satélite ven algo (si no, "hay energía según el modelo, pero nada se forma").
         "ambiente": amb.get("etiqueta_pagina") or amb.get("etiqueta"),
