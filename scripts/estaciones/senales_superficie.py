@@ -589,6 +589,9 @@ def controlar(estaciones: list[dict], historial: dict[str, list[dict]], ahora: d
                     or distancia_km(e["lat"], e["lon"], ref["lat"], ref["lon"]) > RAFAGA_REF_KM):
                 continue
             if e["rafaga_kmh"] > tope:
+                # 01/12/2026 (22:52, Lucas): no se usa para el nivel, pero la página la muestra
+                # como "sin confirmar" (decía "sin medición" con 85 km/h medidos en Centro).
+                e["rafaga_sin_confirmar_kmh"] = e["rafaga_kmh"]
                 descartar(e, "rafaga_kmh",
                           f"ráfaga de {e['rafaga_kmh']:.0f} km/h, más de {RAFAGA_FACTOR_MAX:g} veces el viento "
                           f"medio oficial ({ref['viento_kmh']:.0f} km/h en el aeropuerto): sin confirmar")
@@ -696,6 +699,16 @@ def tiempo_ahora(estaciones: list[dict], path: Path = LOCALIDADES) -> dict[str, 
                 if er["rafaga_kmh"] >= e["viento_kmh"]:
                     datos["viento"].update(rafaga=er["rafaga_kmh"], rafaga_estacion=er["nombre"],
                                            rafaga_km=round(dr, 1), rafaga_utc=er["utc"])
+            if datos["viento"]["rafaga"] is None:
+                # Sin ráfaga confirmada: la medida que el control dejó "sin confirmar" (más de
+                # 1,8 veces el viento medio oficial). Solo para mostrarla así; no da nivel.
+                sin_conf = [(dd, ee) for dd, ee in cerca if ee.get("rafaga_sin_confirmar_kmh") is not None
+                            and ee["rafaga_sin_confirmar_kmh"] >= e["viento_kmh"]]
+                if sin_conf:
+                    dr, er = max(sin_conf, key=lambda x: (x[1]["rafaga_sin_confirmar_kmh"], -x[0]))
+                    datos["viento"].update(rafaga_sin_confirmar=er["rafaga_sin_confirmar_kmh"],
+                                           rafaga_estacion=er["nombre"], rafaga_km=round(dr, 1),
+                                           rafaga_utc=er["utc"])
         if datos:
             salida[loc["id"]] = datos
     return salida
