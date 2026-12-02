@@ -747,9 +747,33 @@ def guardar_casos(hechos: list[dict], omis: list[dict], carpeta: Path = CASOS) -
 # ciclo
 # ------------------------------------------------------------
 
+# Cuando cambia la regla de un aviso, su cuenta empieza de cero: no se mezclan aciertos de
+# reglas distintas. 02/12/2026 (plan 2, bloque 8): los grados del aviso de formación ahora
+# usan el índice de elevación corregido con la estación (antes, el del GFS).
+REGLAS_HERRAMIENTAS = {"formacion_posible": "indice_corregido_2026-12-02",
+                       "formacion_se_forma": "indice_corregido_2026-12-02"}
+
+
+def reiniciar_reglas_nuevas(estado: dict) -> list[str]:
+    reglas = estado.setdefault("reglas_herramientas", {})
+    reiniciadas = []
+    for h, regla in REGLAS_HERRAMIENTAS.items():
+        if reglas.get(h) == regla:
+            continue
+        (estado.get("acumulado") or {}).pop(h, None)
+        if isinstance(estado.get("abiertos"), dict):
+            estado["abiertos"] = {k: v for k, v in estado["abiertos"].items() if (v or {}).get("h") != h}
+        if isinstance(estado.get("cerrados"), list):
+            estado["cerrados"] = [c for c in estado["cerrados"] if (c or {}).get("h") != h]
+        reglas[h] = regla
+        reiniciadas.append(h)
+    return reiniciadas
+
+
 def ciclo(ahora: datetime, entradas: dict[str, dict], estado: dict) -> tuple[dict, dict, list[dict], list[dict]]:
     estado.setdefault("version", VERSION)
     estado.setdefault("desde_utc", iso(ahora))
+    reiniciar_reglas_nuevas(estado)
     obs = observar(ahora, entradas["capas"], entradas["radar"], entradas["sup"], entradas["rayos"])
     agregar_obs(estado, obs, ahora)
     registrar(estado, dichos(ahora, entradas["final"], entradas["pred"], entradas["form"], entradas["alarma"]),

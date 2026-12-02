@@ -3717,6 +3717,9 @@ def resumen() -> dict[str, Any]:
             "confirmado": bool(amb.get("confirmado")),
             "confirmado_por": amb.get("confirmado_por") if isinstance(amb.get("confirmado_por"), list) else [],
             "medicion": _medicion_ambiente(amb.get("nivel")),
+            # Plan 2, bloque 8: fuentes que se contradicen (satélite, estaciones) -> "no es seguro".
+            "no_es_seguro": amb.get("no_es_seguro") if isinstance(amb.get("no_es_seguro"), list) else [],
+            "corregido": amb.get("ambiente_corregido") if isinstance(amb.get("ambiente_corregido"), dict) else None,
         },
         "radar": {
             "bounds": geo.get("bounds"),

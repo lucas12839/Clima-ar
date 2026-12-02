@@ -478,7 +478,9 @@ function pintarVivo() {
   const medTxt = med ? (med.estado === "medido" || med.estado === "posible" ? `acierta ${fmt(med.de_cada_10)} de cada 10` : "sin medir") : "";
   if (conRayos && !favorable) chip("chipAmbiente", "tormentas activas", `el modelo lo daba ${ambCorto.toLowerCase()}`, "activo");
   else if (favorable && ad.nivel && !ad.confirmado) chip("chipAmbiente", "energía según el modelo", "nada se está formando", "ok");
-  else chip("chipAmbiente", ambCorto, "para tormentas" + (favorable && medTxt ? ` · ${medTxt}` : ""), favorable ? "activo" : "ok");
+  else chip("chipAmbiente", ambCorto.replace(/\s*\(no es seguro:.*\)$/i, ""),
+    "para tormentas" + (favorable && medTxt ? ` · ${medTxt}` : "") + ((ad.no_es_seguro || []).length ? " · no es seguro" : ""),
+    favorable ? "activo" : "ok");
 
   const aviso = $("avisoAtraso");
   if (frame && edad !== null && edad > 15) {
@@ -1086,6 +1088,13 @@ function pintarDias() {
 /* ---------- Vista Meteorólogos ---------- */
 
 const NOMBRES_ES = {
+  indice_elevacion_c: "índice de elevación corregido (°C; negativo = inestable)",
+  indice_elevacion_modelo_c: "índice de elevación del modelo solo (°C)",
+  indice_elevacion_satelite_c: "índice de elevación medido por GOES-19 (°C)",
+  corregido: "qué se corrigió con la estación", control_satelite: "control con el satélite",
+  estacion_temperatura: "estación de la temperatura", estacion_temperatura_utc: "hora de la temperatura",
+  estacion_humedad: "estación de la humedad", estacion_humedad_utc: "hora de la humedad",
+  modelo_hora_utc: "hora del modelo", satelite_hora_utc: "hora del satélite (último despejado)",
   temperature_2m: "temperatura (°C)", dew_point_2m: "punto de rocío (°C)", pressure_msl: "presión a nivel del mar (hPa)",
   cape: "CAPE, energía para tormentas (J/kg)", freezing_level_height: "altura de congelamiento (m)",
   total_column_integrated_water_vapour: "agua precipitable (mm)",
@@ -1165,6 +1174,8 @@ function pintarMeteo(intel, radar, pred) {
 
   const amb = meteo.ambiente_actual || {};
   partes.push(bloque("Ambiente (modelo europeo)", `<p class="subt">${esc((tipo.ambiente && tipo.ambiente.etiqueta) || "")}</p>` + kv(tipo.ambiente, ["cape","cizalladura_850_500_kmh","gradiente_850_500_c_km","humedad_media_minima_pct"]) +
+    // Plan 2, bloque 8: índice de elevación con la superficie medida y control con el satélite.
+    '<p class="subt">Corregido con estaciones (Bahía Blanca)</p>' + kv((tipo.ambiente && tipo.ambiente.ambiente_corregido) || {}, ["indice_elevacion_c","indice_elevacion_modelo_c","indice_elevacion_satelite_c","corregido","estacion_temperatura","estacion_temperatura_utc","estacion_humedad","estacion_humedad_utc","modelo_hora_utc","satelite_hora_utc","control_satelite"]) +
     '<p class="subt">Perfil</p>' + kv(amb, ["temperature_2m","dew_point_2m","pressure_msl","cape","freezing_level_height","total_column_integrated_water_vapour","temperature_850hPa","temperature_700hPa","temperature_500hPa","wind_speed_850hPa","wind_direction_850hPa","wind_speed_500hPa","wind_direction_500hPa","relative_humidity_700hPa","relative_humidity_500hPa"])));
 
   partes.push(bloque("Aeropuerto (SAZB)", kv(meteo.observacion_sazb, ["estacion","obsTime_utc","edad_minutos","temperatura_c","punto_rocio_c","viento_kt","direccion_viento","presion_hpa","visibilidad_millas"])));

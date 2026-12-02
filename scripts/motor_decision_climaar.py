@@ -463,6 +463,7 @@ def llegadas_5b(flujo, capas=None):
 
 RAYOS_MAPA = BASE / "data/goes19/rayos_mapa.json"
 FORMACION = BASE / "data/ia/formacion_tormentas.json"
+AMBIENTE_SAT = BASE / "data/ia/ambiente_satelite.json"
 
 
 def ambiente_visto(amb, radar):
@@ -490,8 +491,24 @@ def ambiente_visto(amb, radar):
     if isinstance(form, dict) and (edad_min(form.get("generado_utc"), ahora) or 1e9) <= 25.0:
         grado = max([int(finite((o or {}).get("grado_actual"), 0) or 0) for o in form.get("seguimiento") or []
                      if isinstance(o, dict) and o.get("estado") == "en_formacion"], default=0)
+    corregido = None
+    try:
+        # Plan 2, bloque 8: ambiente de Bahía Blanca con la superficie medida y el satélite.
+        import ambiente_corregido
+        meteo = load(METEO) if METEO.exists() else {}
+        sup = load(SUPERFICIE) if SUPERFICIE.exists() else {}
+        sat = load(AMBIENTE_SAT) if AMBIENTE_SAT.exists() else {}
+        locs = (load(LOCALIDADES) or {}).get("localidades") or []
+        bb = next((l for l in locs if l.get("id") == "bahia_blanca"), None)
+        if bb:
+            corregido = ambiente_corregido.corregir(
+                bb["lat"], bb["lon"], ahora, (meteo or {}).get("ambiente_futuro") if isinstance(meteo, dict) else None,
+                (sup or {}).get("estaciones") if isinstance(sup, dict) else None,
+                sat if isinstance(sat, dict) else None, locs)
+    except Exception as exc:  # nunca corta la decisión
+        print(f"AVISO ambiente corregido: {type(exc).__name__}: {exc}")
     return ambiente_severo.confirmar(amb if isinstance(amb, dict) else {}, rayos_10min=n_rayos,
-                                     nucleo_max_dbz=dbz, formacion_grado_max=grado)
+                                     nucleo_max_dbz=dbz, formacion_grado_max=grado, corregido=corregido)
 
 
 def _superficie_fresca():
