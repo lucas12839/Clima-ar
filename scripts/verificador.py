@@ -79,6 +79,7 @@ FINAL = DATA / "ia" / "resultado_final.json"
 PREDICCION = DATA / "ia" / "prediccion_localidad.json"
 FORMACION = DATA / "ia" / "formacion_tormentas.json"
 ALARMA = DATA / "ia" / "estaciones" / "alarma_llegada.json"
+CALOR = DATA / "ia" / "calor.json"
 CARPETA = DATA / "ia" / "verificador"
 ESTADO = CARPETA / "estado.json"
 RESUMEN = CARPETA / "resumen.json"
@@ -143,6 +144,9 @@ HERRAMIENTAS: dict[str, dict[str, str]] = {
                      "que_se_controla": "que la localidad mida ráfaga de 70 km/h o lluvia fuerte en la hora siguiente"},
     "granizo": {"nombre": "Nivel de granizo",
                 "que_se_controla": "no hay medición automática de granizo"},
+    "calor": {"nombre": "Advertencia por calor (con días pronosticados)",
+              "que_se_controla": "que el aeropuerto mida la máxima (y la mínima, si es ola de calor) sobre el "
+                                 "umbral del SMN en cada día pronosticado"},
 }
 LLEGADAS = {"llegada_tormenta", "llegada_lluvia", "frase_tormenta", "frase_lluvia", "frase_posible_tormenta",
             "ya_llega"}
@@ -351,8 +355,20 @@ def herramienta_de_fenomeno(clave: str, f: dict) -> str | None:
     return None
 
 
-def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict) -> list[dict]:
+def dichos(ahora: datetime, final: dict, pred: dict, form: dict, alarma: dict,
+           calor: dict | None = None) -> list[dict]:
     salida: list[dict] = []
+    # Advertencia por calor con días pronosticados (scripts/calor.py): se controla con el
+    # aeropuerto cuando terminan esos días (la máxima se mide hasta las 21 h).
+    calor = calor or {}
+    if (fresco(calor.get("generado_utc"), ahora, EDAD_SALIDA_MAX_MIN)
+            and str(calor.get("estado") or "").startswith("posible_") and calor.get("dias_pronosticados")):
+        ultimo = max(calor["dias_pronosticados"])
+        fin = datetime.fromisoformat(ultimo + "T21:30:00-03:00").astimezone(timezone.utc)
+        salida.append({"h": "calor", "loc": "bahia_blanca", "clave": (calor.get("dias") or [{}])[0].get("fecha", ""),
+                       "hasta": iso(fin),
+                       "dice": {"estado": calor["estado"], "dias_pronosticados": calor["dias_pronosticados"],
+                                "con_minima": calor["estado"].endswith("ola_de_calor")}})
     tipo = final.get("tipo_tiempo") if isinstance(final.get("tipo_tiempo"), dict) else {}
     if fresco(final.get("actualizado_utc"), ahora, EDAD_SALIDA_MAX_MIN):
         for loc, v in (tipo.get("localidades") or {}).items():
@@ -435,8 +451,17 @@ def registrar(estado: dict, nuevos: list[dict], ahora: datetime, radar_utc: str 
     for d in nuevos:
         clave = f"{d['h']}|{d['loc']}|{d.get('clave', '')}"
         ep = abiertos.get(clave)
-        if ep and (ahora - parse(ep["ultimo"])).total_seconds() / 60.0 <= AGRUPAR_MIN:
+        if ep is None and d["h"] == "calor":
+            # La advertencia por calor dura días: un corte del ciclo no la parte en dos avisos.
+            for i, c in enumerate(estado.get("cerrados") or []):
+                if f"{c['h']}|{c['loc']}|{c.get('clave', '')}" == clave:
+                    ep = abiertos[clave] = estado["cerrados"].pop(i)
+                    break
+        if ep and (d["h"] == "calor" or (ahora - parse(ep["ultimo"])).total_seconds() / 60.0 <= AGRUPAR_MIN):
             ep["ultimo"] = iso(ahora)
+            if d["h"] == "calor":
+                ep["dice"]["dias_pronosticados"] = sorted(set(ep["dice"].get("dias_pronosticados") or [])
+                                                          | set(d["dice"].get("dias_pronosticados") or []))
             ep["hasta"] = max(ep["hasta"], d["hasta"])
             ep["veces"] = ep.get("veces", 1) + 1
             if d["h"].startswith("formacion"):
@@ -445,7 +470,8 @@ def registrar(estado: dict, nuevos: list[dict], ahora: datetime, radar_utc: str 
             continue
         if ep:
             cerrar(estado, clave)
-        abiertos[clave] = {"h": d["h"], "loc": d["loc"], "desde": iso(ahora), "ultimo": iso(ahora),
+        abiertos[clave] = {"h": d["h"], "loc": d["loc"], "clave": d.get("clave", ""),
+                           "desde": iso(ahora), "ultimo": iso(ahora),
                            "radar_desde": radar_utc, "hasta": d["hasta"], "dice": d["dice"], "veces": 1}
     # Lo que ya no se muestra queda cerrado (espera su plazo para resolverse).
     for clave in [c for c, ep in abiertos.items() if (ahora - parse(ep["ultimo"])).total_seconds() / 60.0 > AGRUPAR_MIN]:
@@ -555,6 +581,24 @@ def resolver_sobre(ep: dict, obs: list[dict]) -> dict:
     return {"resultado": "no_cumplido"}
 
 
+def resolver_calor(ep: dict, historial=None) -> dict:
+    """Cada día pronosticado, contra el parte del aeropuerto (scripts/calor.py)."""
+    import calor as cal
+
+    medidos = cal.dias_medidos(cal.leer_medido(historial or cal.HISTORIAL), datetime.now(timezone.utc).date())
+    con_min = bool(ep["dice"].get("con_minima"))
+    dias = []
+    for f in ep["dice"].get("dias_pronosticados") or []:
+        m = medidos.get(datetime.fromisoformat(f).date()) or {}
+        if m.get("tmax") is None or (con_min and m.get("tmin") is None):
+            return {"resultado": "sin_datos"}
+        ok = m["tmax"] >= cal.UMBRAL_TMAX and (not con_min or m["tmin"] >= cal.UMBRAL_TMIN)
+        dias.append({"fecha": f, "tmax": m["tmax"], "tmin": m.get("tmin"), "cumple": ok})
+    if not dias:
+        return {"resultado": "sin_datos"}
+    return {"resultado": "cumplido" if all(d["cumple"] for d in dias) else "no_cumplido", "dias": dias}
+
+
 def resolver_estacion(ep: dict, obs: list[dict]) -> dict:
     """Viento, lluvia por radar y rayos "severa", contra la estación de la localidad."""
     desde, hasta = parse(ep["desde"]), parse(ep["hasta"])
@@ -613,6 +657,8 @@ def resolver(estado: dict, ahora: datetime) -> list[dict]:
             res = resolver_ambiente(ep, obs)
         elif h == "sobre_localidad":
             res = resolver_sobre(ep, obs)
+        elif h == "calor":
+            res = resolver_calor(ep)
         else:
             res = resolver_estacion(ep, obs)
         hechos.append({**ep, **res, "resuelto_utc": iso(ahora)})
@@ -776,7 +822,8 @@ def ciclo(ahora: datetime, entradas: dict[str, dict], estado: dict) -> tuple[dic
     reiniciar_reglas_nuevas(estado)
     obs = observar(ahora, entradas["capas"], entradas["radar"], entradas["sup"], entradas["rayos"])
     agregar_obs(estado, obs, ahora)
-    registrar(estado, dichos(ahora, entradas["final"], entradas["pred"], entradas["form"], entradas["alarma"]),
+    registrar(estado, dichos(ahora, entradas["final"], entradas["pred"], entradas["form"], entradas["alarma"],
+                             entradas.get("calor")),
               ahora, obs.get("radar_utc") or (entradas["capas"].get("observado_radar") or {}).get("radar_utc"))
     hechos = resolver(estado, ahora)
     omis = omisiones(estado, ahora)
@@ -790,7 +837,7 @@ def main() -> int:
         ahora = datetime.now(timezone.utc)
         entradas = {"capas": leer(CAPAS), "radar": leer(RADAR_NOWCAST), "sup": leer(SUPERFICIE),
                     "rayos": leer(RAYOS), "final": leer(FINAL), "pred": leer(PREDICCION),
-                    "form": leer(FORMACION), "alarma": leer(ALARMA)}
+                    "form": leer(FORMACION), "alarma": leer(ALARMA), "calor": leer(CALOR)}
         estado, res, hechos, omis = ciclo(ahora, entradas, leer(ESTADO))
         guardar_casos(hechos, omis)
         guardar_json(ESTADO, estado)

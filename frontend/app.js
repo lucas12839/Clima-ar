@@ -302,7 +302,13 @@ function pintarTormenta() {
   const formAc = fm ? (fm.estado === "medido" || fm.estado === "posible" ? ` · acierta ${fmt(fm.de_cada_10)} de cada 10` : " · acierto sin medir") : "";
   const form = loc.formacion && loc.formacion.texto
     ? `<span class="foco-ahora">${esc(loc.formacion.texto)} cerca${num(loc.formacion.distancia_km) !== null ? ` (a ~${fmt(loc.formacion.distancia_km)} km)` : ""}${esc(formAc)}</span>` : "";
-  $("resumenLocal").innerHTML = esc(titulo) +
+  // Advertencia por calor (umbrales del SMN para Bahía Blanca), con su acierto si usa pronóstico.
+  const cal = estado.resumen && estado.resumen.calor;
+  const calAc = cal && cal.medicion ? (cal.medicion.estado === "medido" || cal.medicion.estado === "posible"
+    ? ` · acierta ${fmt(cal.medicion.de_cada_10)} de cada 10` : " · acierto sin medir") : "";
+  const calorTxt = cal && cal.texto && (cal.localidades || []).includes(loc.id)
+    ? `<span class="foco-ahora">🌡️ ${esc(cal.texto)}${esc(calAc)}</span>` : "";
+  $("resumenLocal").innerHTML = esc(titulo) + calorTxt +
     (loc.resumen_ahora && loc.resumen && loc.resumen_ahora !== loc.resumen ? `<span class="foco-ahora">En este momento: ${esc(loc.resumen_ahora.charAt(0).toLowerCase() + loc.resumen_ahora.slice(1))}</span>` : "") + form;
 
   const min = num(loc.minutos_hasta_llegada);

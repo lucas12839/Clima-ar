@@ -289,10 +289,21 @@ def texto_manana(resumen: dict, pron: dict, ahora: datetime, sit=CALCULAR) -> st
     elif num(t.get("temperatura")) is not None and t.get("disponible"):
         lineas.append(f"🌡️ Ahora {fmt(t.get('temperatura'))}°.")
     # Con tormentas, lo primero que se lee es dónde están (breve e informativo).
-    activos = _activos(resumen, sit)
+    activos = _activos(resumen, sit) + _calor(resumen)
     lineas[2:2] = activos
     lineas += ["", SEGUIR if activos else PIE_ENLACE, "", PIE_INFORME, HASHTAGS]
     return "\n".join(lineas)
+
+
+def _calor(resumen: dict) -> list[str]:
+    """Advertencia por calor (umbrales del SMN, scripts/calor.py), como la muestra la página."""
+    c = (resumen or {}).get("calor") or {}
+    if not c.get("texto"):
+        return []
+    m = c.get("medicion") or {}
+    ac = (f" Acierta {m['de_cada_10']} de cada 10." if m.get("estado") in ("medido", "posible")
+          and m.get("de_cada_10") is not None else " Acierto todavía sin medir." if c.get("medicion") else "")
+    return [f"🌡️ ADVERTENCIA · {c['texto']}{ac}", ""]
 
 
 # Informe de la noche (25/11/2026): cómo sigue el tiempo ESTA noche y la
@@ -395,7 +406,7 @@ def texto_noche(resumen: dict, pron: dict, ahora: datetime, sit=CALCULAR) -> str
     elif num(t.get("temperatura")) is not None and t.get("disponible"):
         lineas.append(f"🌡️ Ahora {fmt(t.get('temperatura'))}°.")
     # Con tormentas, lo primero que se lee es dónde están (breve e informativo).
-    activos = _activos(resumen, sit)
+    activos = _activos(resumen, sit) + _calor(resumen)
     lineas[2:2] = activos
     lineas += ["", SEGUIR if activos else PIE_ENLACE, "", PIE_INFORME, HASHTAGS]
     return "\n".join(lineas)
@@ -771,7 +782,15 @@ def imagen_con_tormentas(resumen: dict, ahora: datetime, sit=CALCULAR) -> bytes 
     return imagen_tormenta(sit, resumen, radar, ahora)
 
 
-def _que(n: int, clase: str = "tormenta") -> str:
+# Plan 2 (02/12/2026): los mismos nombres que la página. Con nivel 2, la tormenta se nombra
+# por cómo está organizada (scripts/organizacion_tormentas.py, bloque 3): una celda suelta
+# o celdas dispersas no son "tormentas" en general (pedido de Lucas, 26/11). Fuerte y
+# severa salen del nivel (varias evidencias), nunca del color del radar.
+ORG_NIVEL2 = {"aislada": "Tormenta aislada en la zona", "dispersas": "Tormentas dispersas en la zona",
+              "organizadas": "Tormentas organizadas en la zona", "linea": "Línea de tormentas en la zona"}
+
+
+def _que(n: int, clase: str = "tormenta", org: str | None = None) -> str:
     if clase is True:                 # compatibilidad: _que(n, solo_viento)
         clase = "viento"
     elif clase is False:
@@ -781,15 +800,17 @@ def _que(n: int, clase: str = "tormenta") -> str:
     if clase == "lluvia":
         return "Lluvia fuerte en la zona" if n <= 3 else "Posible lluvia severa en la zona"
     # 30/11/2026: solo Tormenta, Tormenta fuerte y Tormenta severa.
-    return {2: "Tormentas en la zona", 3: "Tormenta fuerte en la zona"}.get(
-        n, "Posible tormenta severa en la zona")
+    if n <= 2:
+        return ORG_NIVEL2.get(org or "", "Tormentas en la zona")
+    return "Tormenta fuerte en la zona" if n == 3 else "Posible tormenta severa en la zona"
 
 
 def texto_tormenta(sit: dict, resumen: dict, ahora: datetime) -> str:
     n = max(l["nivel"] for l in sit["localidades"] if l["clase"] == sit["clase"])
     frame = resumen.get("frame_actual_utc")
     hora_radar = hora_txt(datetime.fromisoformat(frame.replace("Z", "+00:00"))) if frame else None
-    titulo = f"⚠️ ADVERTENCIA · {_que(n, sit['clase'])}"
+    org = ((resumen or {}).get("organizacion") or {}).get("clave")
+    titulo = f"⚠️ ADVERTENCIA · {_que(n, sit['clase'], org)}"
     lineas = [titulo, ""]
     for l in sit["localidades"][:5]:
         nivel = f"nivel {l['nivel']} ({'posible ' if l['posible'] and l['nivel'] == 4 else ''}{NIVEL_TXT[l['nivel']]})"
