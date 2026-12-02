@@ -129,9 +129,12 @@ def _con_eco(lat, lon, valor, radio_px=4):
     return d
 
 
+# Perfil inestable: superficie 30 °C / rocío 20 °C, 500 hPa a -10 °C -> índice de elevación ~ -6.
+PERFIL_INESTABLE = {"temperature_2m": 30.0, "dew_point_2m": 20.0, "surface_pressure": 1000.0,
+                    "temperature_500hPa": -10.0}
 METEO = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
     {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0,
-     "lifted_index_gfs": -4.0}]}]}}
+     "lifted_index_gfs": -4.0, **PERFIL_INESTABLE}]}]}}
 
 
 def test_pixel_de_es_la_inversa_de_la_georreferencia():
@@ -283,27 +286,45 @@ def test_historial_una_linea_por_imagen(tmp_path):
 
 
 def test_inminente_necesita_ambiente_inestable():
-    """30/11 (verificación estricta): eco débil + CAPE >= 500 + índice <= -2: 94 %;
-    sin el índice, 61 % (probable); sin energía, ~40 % (vigilancia)."""
+    """02/12 (bloque 8, verificación estricta, 207 nubes): eco débil + CAPE >= 500 + índice de
+    elevación corregido <= -2: 80 % (inminente); con el índice sobre -2: 62 % (probable); sin
+    energía: 41 % (vigilancia). El índice del GFS ya no decide."""
     poca = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
-        {"tiempo_utc": "2026-11-20T18:00", "cape": 300.0, "freezing_level_height": 3600.0}]}]}}
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 300.0, "freezing_level_height": 3600.0, **PERFIL_INESTABLE}]}]}}
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, poca, None,
                     _con_eco(LAT0, LON0, 19.11), None)
     c = s["objetos"][0]["calificacion"]
     assert c["grado"] == 1 and any("poca energía" in x for x in c["limites"])
-    sin_indice = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
-        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0}]}]}}
-    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, sin_indice, None,
+    sin_perfil = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "freezing_level_height": 3600.0,
+         "lifted_index_gfs": -6.0}]}]}}
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, sin_perfil, None,
                     _con_eco(LAT0, LON0, 19.11), None)
-    assert s["objetos"][0]["calificacion"]["grado"] == 2
-    estable_gfs = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
-        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "lifted_index_gfs": 1.0}]}]}}
-    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, estable_gfs, None,
+    c = s["objetos"][0]["calificacion"]
+    assert c["grado"] == 2 and any("sin índice" in x for x in c["limites"])
+    estable = {"ambiente_futuro": {"puntos": [{"punto": "X", "latitud": LAT0, "longitud": LON0, "datos": [
+        {"tiempo_utc": "2026-11-20T18:00", "cape": 1800.0, "lifted_index_gfs": -6.0,
+         **{**PERFIL_INESTABLE, "temperature_500hPa": -2.0}}]}]}}
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, estable, None,
                     _con_eco(LAT0, LON0, 19.11), None)
-    assert s["objetos"][0]["calificacion"]["grado"] == 2
+    o = s["objetos"][0]
+    assert o["calificacion"]["grado"] == 2 and o["componentes"]["ie_corregido"] > -2
     s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, METEO, None,
                     _con_eco(LAT0, LON0, 19.11), None)
     assert s["objetos"][0]["calificacion"]["grado"] == 3
+    assert s["objetos"][0]["componentes"]["ie_fuente"] == "modelo"
+
+
+def test_inminente_con_la_estacion_que_mide():
+    """La superficie medida manda: con la estación fresca y fría, el índice sube y no es inminente."""
+    ahora = datetime.now(timezone.utc)
+    fria = [{"nombre": "EST", "lat": LAT0, "lon": LON0, "utc": ahora.isoformat(), "red": "bcp",
+             "temperatura_c": 12.0, "humedad_pct": 50.0, "calidad": "confiable"}]
+    s = af.calcular(_goes(FRAME, [_objeto(tope=-22.0)]), _radar(FRAME), FRAME, METEO, None,
+                    _con_eco(LAT0, LON0, 19.11), None, estaciones=fria)
+    o = s["objetos"][0]
+    assert o["componentes"]["ie_fuente"] == "temperatura_y_humedad"
+    assert o["componentes"]["ie_corregido"] > 0 and o["calificacion"]["grado"] == 2
 
 
 def test_aviso_temprano_en_paralelo():

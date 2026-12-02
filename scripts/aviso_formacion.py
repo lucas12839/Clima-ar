@@ -16,6 +16,24 @@ volver a medir. Desde ahora se guarda ("li") y el acierto de cada grado lo
 mide en vivo el verificador único (scripts/verificador.py); la página lo
 muestra ("sin medir" hasta 30 casos). Una nube cualquiera: 8 %.
 
+02/12/2026 (plan 2, bloque 8): el índice de elevación del GFS casi nunca
+llegaba (del 01 al 02/12, 16 nubes con dato; "inminente" salió 2 veces), así
+que "inminente" dependía de un dato que no estaba. Ahora el índice sale del
+perfil del ECMWF con la superficie MEDIDA por la estación más cercana
+(scripts/ambiente_corregido.py: temperatura, y humedad donde se mide) y está
+siempre. Medido con herramientas/medir_ambiente_formacion.py (20/11 al 02/12,
+207 nubes con eco débil o rayos y tope <= -20 °C, ambiente reconstruido con
+los archivos guardados antes de cada aviso, misma verificación estricta):
+  - CAPE >= 500 + índice corregido <= -2 -> 80 % (45 de 56; mitades 4 de 8 y
+    41 de 48): "inminente".
+  - CAPE >= 500 y el índice sobre -2 -> 62 % (28 de 45): "probable".
+  - sin energía (CAPE < 500) -> 41 % (43 de 106): "vigilancia" (como antes).
+El eco aparece ~12 min después de la imagen del satélite (mediana).
+Techo: humedad medida solo en Bahía Blanca y Cerri; con estación a 40 km hubo
+47 de las 207 nubes. El control con el satélite (índice de GOES-19 con cielo
+despejado) no separó aciertos (las 5 veces que contradecía, se formó igual):
+se guarda para medir, no cambia el grado.
+
 Toma las nubes en crecimiento que encontró el satélite (goes19/formacion.py,
 en goes19_state.json -> formacion_satelite) y:
 
@@ -64,6 +82,7 @@ import numpy as np
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "scripts"))
 
+import ambiente_corregido  # noqa: E402
 import ambiente_severo  # noqa: E402
 from puntaje_gravedad import ambiente_en, cargar, iso, numero, parse_utc, rampa  # noqa: E402
 
@@ -75,6 +94,8 @@ TIMESTAMP_FILE = BASE / "data" / "radar" / "radar_timestamp.txt"
 GOES_FILE = BASE / "data" / "goes19" / "goes19_state.json"
 METEO_FILE = BASE / "data" / "ia" / "estado_meteorologico.json"
 LOCALIDADES_FILE = BASE / "config" / "localidades.json"
+SUPERFICIE_FILE = BASE / "data" / "ia" / "estaciones" / "senales_superficie.json"
+AMBIENTE_SAT_FILE = BASE / "data" / "ia" / "ambiente_satelite.json"
 SALIDA = BASE / "data" / "ia" / "formacion_tormentas.json"
 HISTORIAL = BASE / "data" / "ia" / "formacion"
 
@@ -232,7 +253,7 @@ def nucleo_cerca(nucleos: list[dict], lat: float, lon: float, margen_km: float) 
 # Grado de cada nube en formación
 # ----------------------------------------------------------------------
 
-def componentes(obj: dict, amb: dict | None) -> dict[str, Any]:
+def componentes(obj: dict, amb: dict | None, corr: dict | None = None) -> dict[str, Any]:
     c: dict[str, Any] = {}
     c["enfriamiento"] = rampa(numero(obj.get("enfriamiento_10min_c")), 3.0, 10.0)
     c["persistencia"] = rampa(numero(obj.get("enfriamiento_20min_c")), 4.0, 14.0)
@@ -253,6 +274,13 @@ def componentes(obj: dict, amb: dict | None) -> dict[str, Any]:
     c["sobre_0c"] = rampa(altura - nivel0 / 1000.0, 0.5, 4.0) if altura is not None and nivel0 is not None else None
     c["cape"] = cape
     c["nivel_0c_m"] = nivel0
+    # Plan 2, bloque 8 (02/12/2026): índice de elevación con la superficie medida.
+    corr = corr or {}
+    c["ie_corregido"] = numero(corr.get("ie"))
+    c["ie_modelo"] = numero((corr.get("modelo") or {}).get("ie"))
+    c["ie_fuente"] = corr.get("corregido") or corr.get("fuente")
+    c["ie_satelite"] = numero((corr.get("satelite") or {}).get("ie"))
+    c["control_satelite"] = corr.get("control_satelite")
     return c
 
 
@@ -285,21 +313,23 @@ def calificar(obj: dict, comp: dict, eco: dict, detecciones: int) -> dict[str, A
         grado = 0
         limites.append("tope todavía sobre -10 °C: nube chica, casi nunca llega a tormenta")
     elif eco_debil or con_rayos:
-        # 30/11/2026 (bloque 5, verificación estricta con el radar guardado: eco de
-        # 35 dBZ en la MISMA nube, a 12 km, en 60 min, del 20 al 30/11):
-        #   eco débil o rayos + tope bajo -20 °C + CAPE >= 500 + índice de
-        #   elevación del GFS <= -2 -> 94 % (29/31): "inminente" (se está formando);
-        #   lo mismo sin el índice -> 61 % (27/44): "probable" (posible);
-        #   sin energía en el ambiente o con tope sobre -20 °C -> ~40 %: "vigilancia".
+        # 02/12/2026 (plan 2, bloque 8; verificación estricta, eco de tormenta nuevo en
+        # la MISMA nube, 12 km, 60 min, del 20/11 al 02/12, 207 nubes):
+        #   eco débil o rayos + tope bajo -20 °C + CAPE >= 500 + índice de elevación
+        #   corregido con la estación (ambiente_corregido.py) <= -2 -> 80 % (45/56):
+        #   "inminente" (se está formando);
+        #   lo mismo con el índice sobre -2 -> 62 % (28/45): "probable" (posible);
+        #   sin energía en el ambiente (41 %, 43/106) o con tope sobre -20 °C: "vigilancia".
+        # Antes el índice era el del GFS, que casi nunca llegaba.
         cape = numero(comp.get("cape"))
-        li = numero(comp.get("indice_elevacion"))
+        li = numero(comp.get("ie_corregido"))
         inestable = cape is not None and cape >= CAPE_INMINENTE and tope <= TOPE_INMINENTE_C
         if inestable and li is not None and li <= INDICE_ELEVACION_INMINENTE:
             grado = 3
         elif inestable:
             grado = 2
-            limites.append("sin índice de elevación inestable: posible, no seguro" if li is not None
-                           else "sin índice de elevación del GFS: posible, no seguro")
+            limites.append("índice de elevación sobre -2 °C: posible, no seguro" if li is not None
+                           else "sin índice de elevación: posible, no seguro")
         else:
             grado = 1
             limites.append("poca energía en el ambiente o tope todavía sobre -20 °C")
@@ -380,7 +410,12 @@ def _evento_llegada(t: dict, frame: datetime, eco: dict, nucleo: dict | None) ->
 
 def calcular(goes: dict | None, radar: dict | None, frame: datetime, meteo: dict | None,
              previo: dict | None, dbz: np.ndarray | None, mascara: np.ndarray | None,
-             localidades: list[dict] | None = None) -> dict[str, Any]:
+             localidades: list[dict] | None = None, estaciones: list[dict] | None = None,
+             amb_sat: dict | None = None, ahora: datetime | None = None) -> dict[str, Any]:
+    if localidades is None:
+        localidades = (cargar(LOCALIDADES_FILE) or {}).get("localidades") or []
+    localidades_amb = [loc for loc in localidades if numero(loc.get("lat")) is not None]
+    ahora_amb = ahora or datetime.now(timezone.utc)
     base: dict[str, Any] = {"version": VERSION, "frame_radar_utc": iso(frame),
                             "modo": "se_muestran_probable_e_inminente",
                             "generado_utc": iso(datetime.now(timezone.utc)),
@@ -428,7 +463,9 @@ def calcular(goes: dict | None, radar: dict | None, frame: datetime, meteo: dict
         existente = eco.get("clase") == "eco_tormenta" or nucleo is not None
         item = {**o, "eco_radar": eco, "nucleo_radar": nucleo,
                 "tipo": "tormenta_existente_que_crece" if existente else "formacion"}
-        item["componentes"] = componentes(o, ambiente_en(meteo, lat, lon, frame))
+        corr = ambiente_corregido.corregir(lat, lon, ahora_amb, (meteo or {}).get("ambiente_futuro"),
+                                           estaciones, amb_sat, localidades_amb, hora_modelo=frame)
+        item["componentes"] = componentes(o, ambiente_en(meteo, lat, lon, frame), corr)
         objetos.append(item)
 
     # 2. Seguimiento.
@@ -615,6 +652,13 @@ def _historial(salida: dict, carpeta: Path = HISTORIAL) -> str:
             # Bloque 8 del plan 2: el índice de elevación separa "inminente" de "probable" y no
             # se guardaba, así que el 94 % no se podía volver a medir.
             "li": (o.get("componentes") or {}).get("indice_elevacion"),
+            # Bloque 8 (02/12/2026): índice corregido con la estación, el del modelo solo, el
+            # del satélite y su control, para seguir midiendo.
+            "ie": (o.get("componentes") or {}).get("ie_corregido"),
+            "ie_modelo": (o.get("componentes") or {}).get("ie_modelo"),
+            "ie_fuente": (o.get("componentes") or {}).get("ie_fuente"),
+            "ie_sat": (o.get("componentes") or {}).get("ie_satelite"),
+            "ctrl_sat": (o.get("componentes") or {}).get("control_satelite"),
             "grado": (o.get("calificacion") or {}).get("grado"),
             "potencial": (o.get("calificacion") or {}).get("potencial"),
         } for o in salida.get("objetos") or []],
@@ -638,8 +682,10 @@ def main() -> int:
         frame = parse_utc(TIMESTAMP_FILE.read_text(encoding="utf-8").strip())
         dbz = leer_radar_dbz()
         mascara = leer_mascara(dbz.shape) if dbz is not None else None
+        superficie = cargar(SUPERFICIE_FILE) or {}
         salida = calcular(cargar(GOES_FILE), cargar(RADAR_FILE), frame, cargar(METEO_FILE),
-                          cargar(SALIDA), dbz, mascara)
+                          cargar(SALIDA), dbz, mascara, estaciones=superficie.get("estaciones"),
+                          amb_sat=cargar(AMBIENTE_SAT_FILE))
         SALIDA.write_text(json.dumps(salida, ensure_ascii=False, indent=2), encoding="utf-8")
         r = salida["resumen"]
         print(f"Tormentas en formación (en paralelo, no se muestra): {salida['estado']}, "

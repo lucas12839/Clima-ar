@@ -148,3 +148,41 @@ desde la imagen del satélite); si ya había eco ahí, no cuenta.
 Cambio: cada grado muestra en la página su acierto medido en vivo por el verificador único ("sin
 medir" hasta 30 casos), con la misma regla estricta (núcleo nuevo a 15 km en 60 min; si ya estaba, no
 cuenta). La lectura del radar del aviso usa la conversión única de dBZ (había una copia de la fórmula).
+
+### Bloque 8, segunda parte: ambiente corregido con estaciones y satélite (02/12/2026)
+
+Cómo lo hacen los servicios grandes (análisis de mesoescala del SPC): perfil del modelo en altura con
+la superficie MEDIDA. `scripts/ambiente_corregido.py` levanta una burbuja de aire de superficie hasta
+500 hPa (Bolton y ascenso húmedo paso a paso; da lo mismo que MetPy con 0,1 °C de diferencia) con la
+temperatura de la estación confiable más cercana (40 km, edad calculada al usarla) y su humedad si la
+mide; arriba, la temperatura de 500 hPa del ECMWF. Resultado: índice de elevación (IE). No se calcula
+CAPE: el modelo que se lee trae temperaturas solo hasta 500 hPa y una CAPE cortada sería inventada.
+
+`herramientas/medir_ambiente_formacion.py` reconstruye el ambiente de cada aviso con los archivos que la
+cadena tenía ANTES de esa hora (historia de git: modelo cada ~2 h, estaciones cada ~9 min, satélite cada
+~18 min). 207 nubes con eco débil o rayos y tope <= -20 °C, del 20/11 al 02/12, verificación estricta:
+
+| Regla | Acierto | Mitades (20-26/11 · 27/11-2/12) |
+| --- | --- | --- |
+| Base (eco débil o rayos + tope <= -20) | 56 % (116 de 207) | 37 % · 68 % |
+| Base + CAPE >= 500 (los dos grados de antes) | 72 % (73 de 101) | 44 % · 75 % |
+| Base + CAPE >= 500 + IE corregido <= -2 → **inminente** | **80 % (45 de 56)** | 4 de 8 · 41 de 48 |
+| Base + CAPE >= 500 + IE corregido sobre -2 → **probable** | 62 % (28 de 45) | 0 de 1 · 28 de 44 |
+| Base + CAPE < 500 → vigilancia | 41 % (43 de 106) | 36 % · 50 % |
+| Con estación a 40 km: IE corregido <= 0 / > 0 | 67 % (16 de 24) / 26 % (6 de 23) | — |
+| Con estación a 40 km: IE del modelo solo <= 0 | 47 % (9 de 19) | — |
+| Satélite contradice (5 casos) / coincide (11) | 100 % / 73 % | — |
+| Índice del GFS (guardado desde 01/12): <= -2 / > -2 | 1 de 2 / 2 de 14 | — |
+
+- "Inminente" antes dependía del índice del GFS, que casi nunca estaba (2 veces en 16 nubes con dato).
+  Ahora usa el IE corregido, que está siempre (con o sin estación).
+- Donde hay estación cerca, lo medido separa mejor que el modelo solo (26 % contra 67 %), pero son 47
+  nubes de 207: es el techo de hoy (humedad medida solo en Bahía Blanca y Cerri: 7 casos).
+- El control con el satélite no separó aciertos (las 5 veces que contradecía se formó igual): en el aviso
+  de formación se guarda para medir y no cambia el grado. En la página, el ambiente dice "no es seguro"
+  cuando el satélite mide otro ambiente o cuando, con lo medido en superficie, el aire está estable y el
+  modelo dice favorable (regla 4: fuentes que se contradicen no se informan como ciertas).
+- El acierto que muestra la página para cada grado lo mide en vivo el verificador, desde cero con la
+  regla nueva ("sin medir" hasta 30 casos).
+- Ventaja: el eco aparece ~12 min después de la imagen del satélite (mediana); la página lo muestra
+  ~27 min antes de que el radar lo deje ver.

@@ -117,8 +117,37 @@ def evaluar(amb: dict[str, Any] | None) -> dict[str, Any]:
 ECO_TORMENTA_DBZ = 26.19   # corte de tormenta de la detección (escala corregida)
 
 
+def resumen_corregido(corr: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Lo que la página necesita del ambiente corregido (ambiente_corregido.corregir), con la
+    hora y la fuente de cada dato (regla 4 del plan 2)."""
+    if not isinstance(corr, dict) or corr.get("estado") == "sin_modelo":
+        return None
+    est = corr.get("estaciones") or {}
+    sat = corr.get("satelite") or {}
+    mod = corr.get("modelo") or {}
+    return {
+        "indice_elevacion_c": corr.get("ie"),
+        "indice_elevacion_modelo_c": mod.get("ie"),
+        "indice_elevacion_satelite_c": sat.get("ie"),
+        "corregido_clave": corr.get("corregido"),
+        "corregido": {"temperatura": "temperatura medida (humedad del modelo)",
+                      "temperatura_y_humedad": "temperatura y humedad medidas"}.get(
+                          corr.get("corregido"), "sin estación cerca (solo modelo)"),
+        "estacion_temperatura": (est.get("temperatura") or {}).get("estacion"),
+        "estacion_temperatura_utc": (est.get("temperatura") or {}).get("utc"),
+        "estacion_humedad": (est.get("humedad") or {}).get("estacion"),
+        "estacion_humedad_utc": (est.get("humedad") or {}).get("utc"),
+        "modelo_hora_utc": mod.get("hora_utc"),
+        "satelite_hora_utc": sat.get("hora_utc"),
+        "control_satelite_clave": corr.get("control_satelite"),
+        "control_satelite": {"coincide": "coincide", "no_es_seguro": "no coincide: no es seguro"}.get(
+            corr.get("control_satelite"), "sin dato del satélite"),
+    }
+
+
 def confirmar(amb: dict[str, Any] | None, *, rayos_10min: int | None = None,
-              nucleo_max_dbz: float | None = None, formacion_grado_max: int | None = None) -> dict[str, Any]:
+              nucleo_max_dbz: float | None = None, formacion_grado_max: int | None = None,
+              corregido: dict[str, Any] | None = None) -> dict[str, Any]:
     """Plan 2, bloque 12, regla "más de una fuente": el ambiente del modelo dice qué puede dar
     una tormenta, no que haya una. Se informa como favorable solo si además el satélite o el
     radar ven algo: rayos en los 240 km, un eco de tormenta o una nube creciendo (aviso de
@@ -138,4 +167,22 @@ def confirmar(amb: dict[str, Any] | None, *, rayos_10min: int | None = None,
         amb["etiqueta_pagina"] = "Hay energía para tormentas según el modelo, pero nada se está formando"
     else:
         amb["etiqueta_pagina"] = amb.get("etiqueta")
+    # Plan 2, bloque 8 (02/12/2026): el perfil del modelo con la superficie medida por la
+    # estación (índice de elevación) y el control con el satélite. Si el satélite mide otro
+    # ambiente (uno inestable y el otro estable, o 4 °C de diferencia), o si con lo medido en
+    # superficie el aire queda estable (índice >= +2) cuando el modelo dice favorable, las
+    # fuentes se contradicen: no se informa como cierto (regla 4).
+    res = resumen_corregido(corregido)
+    amb["ambiente_corregido"] = res
+    dudas = []
+    if res:
+        if res.get("control_satelite_clave") == "no_es_seguro":
+            dudas.append("el satélite mide otro ambiente")
+        ie = res.get("indice_elevacion_c")
+        if (favorable and ie is not None and ie >= 2.0
+                and res.get("corregido_clave") in ("temperatura", "temperatura_y_humedad")):
+            dudas.append("con lo que miden las estaciones el aire está estable")
+    amb["no_es_seguro"] = dudas
+    if dudas and amb.get("etiqueta_pagina"):
+        amb["etiqueta_pagina"] = f"{amb['etiqueta_pagina']} (no es seguro: {' y '.join(dudas)})"
     return amb
