@@ -19,13 +19,12 @@ OUTPUT = BASE / "data/ia/estaciones/observaciones/bcp_actual.json"
 STATIONS = {
     1: "GRUMBEIN",
     # 2: "CABILDO" desactivada el 23/11/2026 (sin datos desde el 27/11, medido el 01/12).
-    81: "PUAN",
-    # Pigüé y San Eloy, a prueba desde el 01/12/2026 (decisión de Lucas): se
-    # habían sacado el 23/11 por atrasos; el 01/12 llegaban a tiempo. Solo se
-    # usan cuando su dato tiene 15 min o menos; el control de salud mide qué
-    # parte del día sirven (salud_cadena.json -> fuentes).
+    # 81: "PUAN" y 17: "SAN ELOY" desactivadas el 02/12/2026 (decisión de Lucas):
+    # Puán sin datos desde el 01/12 a la madrugada; San Eloy se caía seguido (5,4 h).
+    # Pigüé, a prueba desde el 01/12/2026 (decisión de Lucas): se había sacado el
+    # 23/11 por atrasos; el 01/12 llegaba a tiempo. Solo se usa cuando su dato tiene
+    # 15 min o menos; el control de salud mide qué parte del día sirve.
     11: "PIGUE",
-    17: "SAN ELOY",
     15: "CURA MALAL",
     60: "ARROYO PANTANOSO",
     # 83: "PASMAN" desactivada el 23/11/2026: sin datos desde fines de octubre.

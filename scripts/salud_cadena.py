@@ -247,7 +247,7 @@ def revisar(ahora: datetime | None = None, latido: str | None = None,
     smn = red.get("smn") or {}
     datos["estaciones"] = {
         "validas": red.get("valid_count"),
-        # Solo las activas: las dadas de baja (Cabildo, San Eloy, Pasman, SMN) no cuentan.
+        # Solo las activas: las dadas de baja (Cabildo, San Eloy, Puán, Pasman, SMN) no cuentan.
         "total": red.get("activas", red.get("station_count")),
         "bcp": red.get("bcp"), "smn": smn,
         "sin_datos_24h": red.get("estaciones_sin_datos_24h") or [],

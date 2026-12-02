@@ -56,10 +56,10 @@ class StationValidationTests(unittest.TestCase):
         self.write_inputs(catalog, bcp, smn)
         self.assertEqual(module.main(), 0)
         result = json.loads(self.output_path.read_text(encoding="utf-8"))
-        # 01/12/2026: 19 en el catálogo, 13 activas (12 BCP con Pigüé y San Eloy + Bahía Blanca Aero).
-        self.assertEqual((result["station_count"], result["valid_count"]), (19, 13))
+        # 01/12/2026: 19 en el catálogo, 11 activas desde el 02/12 (10 BCP, sin Puán ni San Eloy, + Bahía Blanca Aero).
+        self.assertEqual((result["station_count"], result["valid_count"]), (19, 11))
         self.assertEqual(result["status"], "operativa")
-        self.assertEqual(result["bcp"], {"total": 12, "valid": 12})
+        self.assertEqual(result["bcp"], {"total": 10, "valid": 10})
         self.assertEqual(result["smn"], {"total": 1, "valid": 1})
 
     def test_descarta_vencida_futura_y_timestamp_ausente(self):
