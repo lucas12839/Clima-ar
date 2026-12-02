@@ -6,7 +6,8 @@ archivo casi nunca ve nada. Acá se juntan todos los archivos de los últimos
 cada localidad de config/localidades.json:
 
 - rayos por minuto a <= 30 km en los últimos 10 min y en los 10 min previos
-  (el salto brusco de rayos anticipa granizo y ráfagas 10-20 min antes);
+  (salto brusco de rayos; en EE. UU. anticipa granizo y ráfagas, en Bahía no se comprobó:
+  herramientas/medir_salto_rayos.py, 02/12/2026);
 - rayos a <= 15 km ("sobre la localidad") y el rayo más cercano.
 
 La ventana termina en el archivo más reciente publicado (no en la hora del

@@ -3791,7 +3791,7 @@ def resumen() -> dict[str, Any]:
 VERIFICADOR_FILE = IA_DIR / "verificador" / "resumen.json"
 VERIFICADOR_MAX_MIN = 120.0
 ACIERTOS_CAMPOS = ("nombre", "estado", "casos", "acierto_pct", "de_cada_10", "anticipacion_mediana_min",
-                   "pasaron", "pasaron_avisadas_pct", "que_se_controla")
+                   "pasaron", "pasaron_avisadas_pct", "que_se_controla", "despues")
 
 
 def _aciertos() -> dict[str, Any] | None:

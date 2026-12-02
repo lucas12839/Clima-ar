@@ -186,3 +186,30 @@ cadena tenía ANTES de esa hora (historia de git: modelo cada ~2 h, estaciones c
   regla nueva ("sin medir" hasta 30 casos).
 - Ventaja: el eco aparece ~12 min después de la imagen del satélite (mediana); la página lo muestra
   ~27 min antes de que el radar lo deje ver.
+
+## Rayos: qué viene después de un salto (02/12/2026)
+
+Pedido de Lucas: una tormenta eléctrica intensa puede traer solo rayos, o rayos y lluvia, sin
+ráfagas ni granizo. `herramientas/medir_salto_rayos.py` midió, con cada tormenta guardada del 20/11
+al 02/12 (`data/goes19/historial`) y las estaciones de esos días, qué vino después de cada salto de
+rayos, contra tormentas con 3 o más rayos por minuto sin salto (un salto por tormenta cada 30 min):
+
+| | Saltos | Núcleo nuevo de 55 dBZ (radar, 30 min) | Radar crece 5 dBZ | Ráfaga de 70 km/h (estación a 25 km, 1 h) | Solo rayos |
+| --- | --- | --- | --- | --- | --- |
+| 2σ de Schultz (10 rayos/min) | 24 | 0 de 5 | 14 % | 0 de 1 | 27 % |
+| 2σ (3 rayos/min) | 97 | 9 de 38 | 29 % | 1 de 17 | 39 % |
+| Duplica (la regla de la tarjeta) | 92 | 9 de 31 | 24 % | 1 de 20 | 38 % |
+| Sin salto, 3 o más rayos/min | 370 | 43 de 171 | 31 % | 4 de 75 | 42 % |
+
+Lluvia fuerte medida (15 mm en 1 h) no hubo en ningún grupo con estación cerca. El salto no anticipa
+nada más que tener muchos rayos. Cambios:
+
+- El salto ya no sube la tormenta eléctrica a "severa" ni dice "puede traer granizo o ráfagas"; queda
+  como dato ("aumento brusco de rayos"). Tampoco cuenta como "creciendo" en el nowcast en capas.
+- "Severa" es lo que mide el índice: rayos muy frecuentes (10 o más por minuto a 30 km o menos), con
+  una segunda fuente (núcleo de 50 dBZ en el radar o tope de -60 °C).
+- El verificador controla que los rayos frecuentes sigan en la hora siguiente (que no sea un destello
+  falso) y cuenta aparte qué vino después en la localidad: solo rayos, lluvia fuerte o ráfaga. La
+  página lo muestra en la lista de aciertos. Cuenta desde cero con la regla nueva.
+- Techo: pocas estaciones (17 a 20 saltos con estación cerca) y sin medición de granizo; con más
+  casos se podrá decir qué trae una tormenta con muchos rayos.
