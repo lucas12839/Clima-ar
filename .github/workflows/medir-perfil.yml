@@ -2,6 +2,8 @@
 # resultado como comentario. No se une a main.
 name: Medir perfil completo del modelo
 on:
+  push:
+    branches: [medicion-perfil]
   pull_request:
     paths:
       - "herramientas/medir_perfil_completo.py"
@@ -29,4 +31,4 @@ jobs:
       - name: Comentar el resultado
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file resultado_perfil.md
+        run: gh pr comment 180 --body-file resultado_perfil.md
