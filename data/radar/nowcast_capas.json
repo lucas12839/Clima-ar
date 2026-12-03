@@ -1,11 +1,11 @@
 {
   "version": "nowcast-capas-1.1",
   "en_paralelo": false,
-  "generado_utc": "2026-12-03T02:00:25.970287Z",
+  "generado_utc": "2026-12-03T02:10:00.328735Z",
   "en_uso": "llegadas a la zona de cada localidad (tormenta a <= 10 km, grado probable) y movimiento de las trayectorias por tormenta",
-  "radar_timestamp": "2026-12-03T01:40:00+00:00",
-  "edad_radar_min": 20.4,
-  "confianza_radar_por_edad": 0.786,
+  "radar_timestamp": "2026-12-03T01:50:00+00:00",
+  "edad_radar_min": 20.0,
+  "confianza_radar_por_edad": 0.794,
   "configuracion": {
     "movimiento_3_imagenes": true,
     "tendencia_radar": false,
@@ -41,12 +41,12 @@
   },
   "fuentes": {
     "radar": {
-      "hora": "2026-12-03T01:40:00+00:00",
-      "edad_min": 20.4,
+      "hora": "2026-12-03T01:50:00+00:00",
+      "edad_min": 20.0,
       "fuente": "SINARAME RMA10"
     },
     "rayos": {
-      "hora": "2026-12-03T01:59:40Z",
+      "hora": "2026-12-03T02:09:20Z",
       "fuente": "GOES-19 GLM"
     },
     "satelite": {
@@ -54,7 +54,7 @@
       "fuente": "GOES-19 canal 13"
     },
     "estaciones": {
-      "hora": "2026-12-03T02:00:09.383755+00:00",
+      "hora": "2026-12-03T02:08:07.209554+00:00",
       "fuente": "BCP / SMN / CWOP"
     },
     "ambiente": {
@@ -64,21 +64,23 @@
   },
   "suelo": {
     "capa_estable": {
-      "conveccion_elevada": false,
-      "motivos": [],
-      "factor_viento_superficie": 1.0,
-      "factor_granizo_superficie": 1.0,
+      "conveccion_elevada": true,
+      "motivos": [
+        "inversión: 925 hPa 8.8 °C más cálido que 2 m 8.0 °C"
+      ],
+      "factor_viento_superficie": 0.5,
+      "factor_granizo_superficie": 0.7,
       "fuente": "modelo (estado_meteorologico.json)",
       "hora": "2026-12-03T02:00",
-      "nota": null
+      "nota": "Tormenta por encima de una capa fría: rayos y lluvia, pero el viento fuerte y el granizo llegan debilitados al suelo (caso 19/11/2026)."
     }
   },
   "tormentas": [],
   "control_calidad_satelite": {
     "usado": true,
     "diferencia_satelite_radar_min": 1.6,
-    "pixeles_eco": 18,
-    "pixeles_sin_nube": 18,
+    "pixeles_eco": 24,
+    "pixeles_sin_nube": 24,
     "fraccion_sin_nube": 1.0
   },
   "movimiento": null,
@@ -94,8 +96,8 @@
     "pixeles_cambiados": {
       "quitado_sin_nube": 0
     },
-    "satelite_edad_min": 2.0,
-    "rayos_edad_min": 0.8,
+    "satelite_edad_min": 11.6,
+    "rayos_edad_min": 0.7,
     "rayos": 0
   },
   "llegada_proxima_hora": {
@@ -118,20 +120,20 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 5.7,
           "tope_min_c_15km": 4.8,
           "enfriamiento_c_10min": 0.1,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 4,
           "lluvia_1h_mm": 0.0,
-          "rafaga_max_kmh": 10.0,
+          "rafaga_max_kmh": 12.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
@@ -139,7 +141,7 @@
             "BAHIA BLANCA NOROESTE (CWOP)",
             "BAHIA BLANCA AERO"
           ],
-          "edad_min": 0.3,
+          "edad_min": 1.9,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
@@ -160,7 +162,7 @@
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 10.0,
+          "viento_medido_kmh": 12.0,
           "lluvia_medida_1h_mm": 0.0
         }
       },
@@ -197,8 +199,14 @@
         }
       },
       "suelo": {
-        "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "firmas_estaciones": [
+          {
+            "estacion": "BAHIA BLANCA CENTRO",
+            "firma": "frente_de_rafagas_debil",
+            "utc": "2026-12-03T02:03:00+00:00"
+          }
+        ],
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -210,20 +218,20 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 6.6,
           "tope_min_c_15km": 4.8,
           "enfriamiento_c_10min": 0.2,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 4,
           "lluvia_1h_mm": null,
-          "rafaga_max_kmh": 10.0,
+          "rafaga_max_kmh": 12.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
@@ -231,7 +239,7 @@
             "BAHIA BLANCA NOROESTE (CWOP)",
             "BAHIA BLANCA AERO"
           ],
-          "edad_min": 0.3,
+          "edad_min": 1.9,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
@@ -252,7 +260,7 @@
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 10.0,
+          "viento_medido_kmh": 12.0,
           "lluvia_medida_1h_mm": null
         }
       },
@@ -289,8 +297,14 @@
         }
       },
       "suelo": {
-        "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "firmas_estaciones": [
+          {
+            "estacion": "BAHIA BLANCA CENTRO",
+            "firma": "frente_de_rafagas_debil",
+            "utc": "2026-12-03T02:03:00+00:00"
+          }
+        ],
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -302,26 +316,26 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 6.2,
           "tope_min_c_15km": 5.6,
           "enfriamiento_c_10min": 0.1,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 2,
           "lluvia_1h_mm": null,
-          "rafaga_max_kmh": 10.0,
+          "rafaga_max_kmh": 12.0,
           "frente_de_rafagas": false,
           "nombres": [
             "BAHIA BLANCA CENTRO",
             "BAHIA BLANCA NOROESTE (CWOP)"
           ],
-          "edad_min": 0.3,
+          "edad_min": 1.9,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
@@ -342,7 +356,7 @@
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 10.0,
+          "viento_medido_kmh": 12.0,
           "lluvia_medida_1h_mm": null
         }
       },
@@ -379,8 +393,14 @@
         }
       },
       "suelo": {
-        "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "firmas_estaciones": [
+          {
+            "estacion": "BAHIA BLANCA CENTRO",
+            "firma": "frente_de_rafagas_debil",
+            "utc": "2026-12-03T02:03:00+00:00"
+          }
+        ],
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -392,14 +412,14 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 5.7,
           "tope_min_c_15km": 4.9,
           "enfriamiento_c_10min": 0.1,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
@@ -411,7 +431,7 @@
             "GRUMBEIN",
             "PUNTA ALTA"
           ],
-          "edad_min": 0.3,
+          "edad_min": 1.9,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
@@ -470,7 +490,7 @@
       },
       "suelo": {
         "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -482,14 +502,14 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 4.6,
           "tope_min_c_15km": 4.2,
           "enfriamiento_c_10min": 0.1,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         }
       },
@@ -548,7 +568,7 @@
       },
       "suelo": {
         "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -560,14 +580,14 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 6.8,
           "tope_min_c_15km": 6.3,
           "enfriamiento_c_10min": 0.2,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         }
       },
@@ -626,7 +646,7 @@
       },
       "suelo": {
         "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     },
@@ -638,25 +658,25 @@
           "a_30km_10min": 0,
           "tasa_30km_por_min": 0.0,
           "distancia_rayo_km": null,
-          "edad_min": 0.8,
+          "edad_min": 0.7,
           "fuente": "GOES-19 GLM"
         },
         "satelite": {
           "tope_p10_c_15km": 3.9,
           "tope_min_c_15km": 3.1,
           "enfriamiento_c_10min": 0.1,
-          "edad_min": 2.0,
+          "edad_min": 11.6,
           "fuente": "GOES-19 canal 13 (imagen más reciente)"
         },
         "estaciones": {
           "cantidad": 1,
           "lluvia_1h_mm": null,
-          "rafaga_max_kmh": 5.0,
+          "rafaga_max_kmh": 7.0,
           "frente_de_rafagas": false,
           "nombres": [
             "VILLA VENTANA"
           ],
-          "edad_min": 0.3,
+          "edad_min": 1.9,
           "fuente": "estaciones BCP / SMN / CWOP"
         }
       },
@@ -677,7 +697,7 @@
         "fenomenos": {
           "precipitacion": "sin_eco",
           "tormenta_electrica": false,
-          "viento_medido_kmh": 5.0,
+          "viento_medido_kmh": 7.0,
           "lluvia_medida_1h_mm": null
         }
       },
@@ -715,13 +735,13 @@
       },
       "suelo": {
         "firmas_estaciones": [],
-        "conveccion_elevada": false
+        "conveccion_elevada": true
       },
       "confianza": 0.3
     }
   },
   "observado_radar": {
-    "radar_utc": "2026-12-03T01:40:00+00:00",
+    "radar_utc": "2026-12-03T01:50:00+00:00",
     "localidad": {
       "bahia_blanca": 0.0,
       "ingeniero_white": 0.0,
